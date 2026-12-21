@@ -1,11 +1,11 @@
 extends Node3D
-## Jointed humanoid with procedural idle, walk, run and jump poses. Faces -Z.
+## Humano articulado com roupa urbana, detalhes faciais e animações procedurais.
 
-@export var skin := Color(0.62, 0.43, 0.3)
-@export var hair := Color(0.08, 0.05, 0.03)
-@export var shirt := Color(0.85, 0.32, 0.2)
-@export var pants := Color(0.12, 0.17, 0.27)
-@export var shoes := Color(0.9, 0.9, 0.88)
+@export var skin := Color(0.57, 0.38, 0.27)
+@export var hair := Color(0.035, 0.03, 0.028)
+@export var shirt := Color(0.055, 0.075, 0.09)
+@export var pants := Color(0.12, 0.2, 0.31)
+@export var shoes := Color(0.82, 0.83, 0.8)
 
 var _phase := 0.0
 var _body: Node3D
@@ -17,25 +17,40 @@ var _elbows: Array[Node3D] = []
 
 func _ready() -> void:
 	_body = _joint(self, Vector3.ZERO)
-	_capsule(_body, 0.2, 0.68, Vector3(0, 1.22, 0), shirt, Vector3(1.1, 1.0, 0.72))
-	_capsule(_body, 0.17, 0.36, Vector3(0, 0.93, 0), pants, Vector3(1.05, 1.0, 0.8))
-	_capsule(_body, 0.06, 0.18, Vector3(0, 1.57, 0), skin)
-	_capsule(_body, 0.135, 0.31, Vector3(0, 1.72, 0), skin)
-	_capsule(_body, 0.145, 0.29, Vector3(0, 1.79, 0.025), hair, Vector3(1.0, 0.75, 1.0))
+	# Tronco em camadas para dar volume de roupa, cintura e gola.
+	_capsule(_body, 0.235, 0.72, Vector3(0, 1.28, 0), shirt, Vector3(1.18, 1.0, 0.78))
+	_capsule(_body, 0.18, 0.34, Vector3(0, 0.91, 0), pants, Vector3(1.08, 1.0, 0.82))
+	_capsule(_body, 0.07, 0.15, Vector3(0, 1.63, -0.015), Color(0.16, 0.17, 0.18))
+	_capsule(_body, 0.14, 0.3, Vector3(0, 1.76, 0), skin)
+	# Cabelo curto com volume superior e laterais.
+	_sphere(_body, Vector3(0, 1.91, 0.025), Vector3(0.15, 0.12, 0.15), hair)
+	_sphere(_body, Vector3(0, 1.82, 0.105), Vector3(0.145, 0.075, 0.07), hair)
+	# Olhos, sobrancelhas, nariz e orelhas voltados para a frente (-Z).
 	for side in [-1.0, 1.0]:
-		var hip := _joint(_body, Vector3(0.11 * side, 0.92, 0))
-		_capsule(hip, 0.095, 0.5, Vector3(0, -0.22, 0), pants)
+		_sphere(_body, Vector3(side * 0.055, 1.78, -0.128), Vector3(0.018, 0.022, 0.012), Color(0.035, 0.03, 0.025))
+		_box(_body, Vector3(0.045, 0.012, 0.018), Vector3(side * 0.055, 1.815, -0.13), hair)
+		_sphere(_body, Vector3(side * 0.145, 1.76, 0), Vector3(0.035, 0.055, 0.035), skin)
+	_sphere(_body, Vector3(0, 1.72, -0.145), Vector3(0.025, 0.04, 0.035), skin)
+	# Barra discreta do cinto e costuras laterais.
+	_box(_body, Vector3(0.34, 0.045, 0.2), Vector3(0, 1.0, -0.005), Color(0.055, 0.06, 0.065))
+	_box(_body, Vector3(0.065, 0.055, 0.018), Vector3(0, 1.0, -0.112), Color(0.55, 0.48, 0.31))
+
+	for side in [-1.0, 1.0]:
+		var hip := _joint(_body, Vector3(0.115 * side, 0.91, 0))
+		_capsule(hip, 0.105, 0.52, Vector3(0, -0.22, 0), pants, Vector3(1.0, 1.0, 0.95))
 		var knee := _joint(hip, Vector3(0, -0.44, 0))
-		_capsule(knee, 0.075, 0.48, Vector3(0, -0.21, 0), pants)
-		_capsule(knee, 0.075, 0.27, Vector3(0, -0.425, -0.06), shoes, Vector3.ONE, PI / 2.0)
+		_capsule(knee, 0.082, 0.48, Vector3(0, -0.21, 0), pants)
+		_capsule(knee, 0.08, 0.27, Vector3(0, -0.425, -0.065), shoes, Vector3(1.0, 0.72, 1.2), PI / 2.0)
+		_box(knee, Vector3(0.17, 0.055, 0.31), Vector3(0, -0.49, -0.08), Color(0.12, 0.13, 0.14))
 		_hips.append(hip)
 		_knees.append(knee)
 
-		var shoulder := _joint(_body, Vector3(0.29 * side, 1.45, 0))
-		_capsule(shoulder, 0.07, 0.34, Vector3(0, -0.13, 0), shirt)
-		var elbow := _joint(shoulder, Vector3(0, -0.29, 0))
-		_capsule(elbow, 0.052, 0.32, Vector3(0, -0.13, 0), skin)
-		_capsule(elbow, 0.048, 0.13, Vector3(0, -0.32, 0), skin)
+		var shoulder := _joint(_body, Vector3(0.3 * side, 1.48, 0))
+		_capsule(shoulder, 0.085, 0.38, Vector3(0, -0.14, 0), shirt)
+		var elbow := _joint(shoulder, Vector3(0, -0.31, 0))
+		_capsule(elbow, 0.06, 0.34, Vector3(0, -0.14, 0), skin)
+		_capsule(elbow, 0.052, 0.13, Vector3(0, -0.32, -0.01), skin)
+		_hips.size()
 		_shoulders.append(shoulder)
 		_elbows.append(elbow)
 
@@ -76,13 +91,43 @@ func _capsule(parent: Node3D, radius: float, height: float, at: Vector3, color: 
 	var mesh := CapsuleMesh.new()
 	mesh.radius = radius
 	mesh.height = height
-	mesh.radial_segments = 12
-	mesh.rings = 4
+	mesh.radial_segments = 20
+	mesh.rings = 6
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.82
+	mesh.material = material
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.transform = Transform3D(Basis(Vector3.RIGHT, tilt).scaled(stretch), at)
+	parent.add_child(instance)
+
+
+func _sphere(parent: Node3D, at: Vector3, scale: Vector3, color: Color) -> void:
+	var mesh := SphereMesh.new()
+	mesh.radius = 1.0
+	mesh.height = 2.0
+	mesh.radial_segments = 16
+	mesh.rings = 8
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.88
+	mesh.material = material
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.position = at
+	instance.scale = scale
+	parent.add_child(instance)
+
+
+func _box(parent: Node3D, size: Vector3, at: Vector3, color: Color) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = size
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.roughness = 0.75
 	mesh.material = material
 	var instance := MeshInstance3D.new()
 	instance.mesh = mesh
-	instance.transform = Transform3D(Basis(Vector3.RIGHT, tilt).scaled(stretch), at)
+	instance.position = at
 	parent.add_child(instance)
