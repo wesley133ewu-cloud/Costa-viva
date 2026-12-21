@@ -537,7 +537,10 @@ func _box(size: Vector3, at: Vector3, material: Material, solid := false) -> voi
 	var instance := MeshInstance3D.new()
 	instance.mesh = mesh
 	instance.position = at
-	add_child(instance)
+	if _active_chunk != null:
+		_active_chunk.add_child(instance)
+	else:
+		add_child(instance)
 	if solid:
 		_collider(size, at)
 
@@ -584,7 +587,10 @@ func _flush_batches() -> void:
 			multimesh.set_instance_transform(n, transforms[n])
 		var instance := MultiMeshInstance3D.new()
 		instance.multimesh = multimesh
-		add_child(instance)
+		if _active_chunk != null:
+			_active_chunk.add_child(instance)
+		else:
+			add_child(instance)
 
 
 func _flat(color: Color, roughness: float) -> StandardMaterial3D:
