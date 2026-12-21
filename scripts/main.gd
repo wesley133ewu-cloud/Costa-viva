@@ -1,21 +1,38 @@
 extends Node3D
 ## Composition root: builds each independent system and wires them together.
 
-const City := preload("res://scripts/city.gd")
-const Player := preload("res://scripts/player.gd")
-const CameraRig := preload("res://scripts/camera_rig.gd")
-const TouchControls := preload("res://scripts/touch_controls.gd")
-const Hud := preload("res://scripts/hud.gd")
+const Config := preload("res://scripts/core/config.gd")
+const Quality := preload("res://scripts/core/quality.gd")
+const Materials := preload("res://scripts/world/materials.gd")
+const City := preload("res://scripts/world/city.gd")
+const DayNight := preload("res://scripts/lighting/day_night.gd")
+const Player := preload("res://scripts/character/player.gd")
+const CameraRig := preload("res://scripts/camera/camera_rig.gd")
+const Pedestrians := preload("res://scripts/ai/pedestrians.gd")
+const Traffic := preload("res://scripts/traffic/traffic.gd")
+const Audio := preload("res://scripts/audio/audio.gd")
+const TouchControls := preload("res://scripts/ui/touch_controls.gd")
+const SettingsMenu := preload("res://scripts/ui/settings_menu.gd")
+const Hud := preload("res://scripts/ui/hud.gd")
 
+var config := Config.new()
+var materials: Materials
 var city: City
+var day_night: DayNight
 var player: Player
 var camera_rig: CameraRig
+var pedestrians: Pedestrians
+var traffic: Traffic
+var audio: Audio
 var controls: TouchControls
+var menu: SettingsMenu
 
 
 func _ready() -> void:
-	_build_lighting()
+	config.load_file()
+	materials = Materials.new()
 	city = City.new()
+	city.setup(materials)
 	add_child(city)
 
 	var layer := CanvasLayer.new()
@@ -27,45 +44,61 @@ func _ready() -> void:
 	player.controls = controls
 	player.position = City.SPAWN
 	add_child(player)
+	player.set_appearance(Config.CHARACTERS[config.character])
 
 	camera_rig = CameraRig.new()
 	camera_rig.target = player
 	camera_rig.controls = controls
+	camera_rig.config = config
 	add_child(camera_rig)
 	player.camera_rig = camera_rig
 
+	day_night = DayNight.new()
+	day_night.mats = materials
+	day_night.city = city
+	day_night.player = player
+	add_child(day_night)
+
+	traffic = Traffic.new()
+	traffic.mats = materials
+	traffic.player = player
+	traffic.engine_stream = Audio.looped("engine")
+	add_child(traffic)
+
+	pedestrians = Pedestrians.new()
+	pedestrians.city = city
+	pedestrians.traffic = traffic
+	pedestrians.player = player
+	add_child(pedestrians)
+
+	audio = Audio.new()
+	audio.player = player
+	audio.day_night = day_night
+	add_child(audio)
+	audio.setup(city, pedestrians)
+
 	var hud := Hud.new()
 	hud.player = player
+	hud.day_night = day_night
 	layer.add_child(hud)
 
+	menu = SettingsMenu.new()
+	menu.config = config
+	menu.visible = false
+	layer.add_child(menu)
+	controls.menu_requested.connect(func() -> void:
+		controls.enabled = false
+		menu.show())
+	menu.closed.connect(func() -> void: controls.enabled = true)
 
-func _build_lighting() -> void:
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-42, -35, 0)
-	sun.light_color = Color(1.0, 0.93, 0.82)
-	sun.light_energy = 1.3
-	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 80.0
-	add_child(sun)
+	var appearance := [config.character]
+	config.changed.connect(func() -> void:
+		if config.character != appearance[0]:
+			appearance[0] = config.character
+			player.set_appearance(Config.CHARACTERS[config.character])
+		Quality.apply(self))
+	Quality.apply(self)
 
-	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color(0.22, 0.45, 0.78)
-	sky_material.sky_horizon_color = Color(0.75, 0.82, 0.88)
-	sky_material.ground_horizon_color = Color(0.7, 0.68, 0.62)
-	sky_material.ground_bottom_color = Color(0.25, 0.23, 0.2)
-	var sky := Sky.new()
-	sky.sky_material = sky_material
 
-	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.fog_enabled = true
-	env.fog_light_color = Color(0.72, 0.8, 0.88)
-	env.fog_density = 0.0025
-	env.fog_sky_affect = 0.1
-	var world := WorldEnvironment.new()
-	world.environment = env
-	add_child(world)
+func _process(_delta: float) -> void:
+	city.focus(player.position)

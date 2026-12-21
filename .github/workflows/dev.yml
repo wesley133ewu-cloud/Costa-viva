@@ -4,17 +4,31 @@ on:
   push:
     branches: [dev]
 
+permissions:
+  contents: write
+
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Install Godot
         run: |
           curl -fsSL -o g.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
           unzip -q g.zip -d /tmp/g && sudo mv /tmp/g/Godot* /usr/local/bin/godot && rm g.zip
-      - name: Probe
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri > /dev/null
+      - name: Test
+        shell: bash
         run: |
           godot --headless --import > import.log 2>&1 || true
-          timeout 120 godot --headless -s test/probe.gd
+          grep -E "SCRIPT ERROR|Parse Error|SHADER ERROR" -A3 import.log | head -40 || true
+          timeout 600 godot --headless --fixed-fps 60 -s test/smoke_test.gd 2>&1 | tee test.log
+          ! grep -E "SCRIPT ERROR|Parse Error|SHADER ERROR" test.log
+      - name: Screenshots
+        if: always()
+        shell: bash
+        run: |
+          timeout 600 xvfb-run -a -s "-screen 0 1280x720x24" godot --rendering-driver opengl3 --audio-driver Dummy --resolution 1280x720 -s test/shots.gd 2>&1 | grep -v "^ *at:" | head -60
+          cd /tmp/shots && git init -q -b shots && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm shots
+          git push -q -f https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} shots

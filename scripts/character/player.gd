@@ -1,17 +1,20 @@
 extends CharacterBody3D
 ## Third-person movement, relative to the camera direction.
 
-const CharacterModel := preload("res://scripts/character_model.gd")
+signal stepped
 
-const WALK_SPEED := 2.6
-const RUN_SPEED := 6.2
-const ACCELERATION := 18.0
+const Humanoid := preload("res://scripts/character/humanoid.gd")
+
+const WALK_SPEED := 2.0
+const RUN_SPEED := 5.2
+const ACCELERATION := 14.0
 const JUMP_VELOCITY := 4.6
 const GRAVITY := 12.0
 
 var controls: Control
 var camera_rig: Node3D
-var model: CharacterModel
+var model: Humanoid
+var _stride := 0.0
 
 
 func _ready() -> void:
@@ -20,17 +23,24 @@ func _ready() -> void:
 	# Lets the capsule climb the 12 cm curbs.
 	floor_max_angle = deg_to_rad(55.0)
 	floor_snap_length = 0.3
-
 	var shape := CapsuleShape3D.new()
-	shape.radius = 0.35
+	shape.radius = 0.32
 	shape.height = 1.8
 	var collider := CollisionShape3D.new()
 	collider.shape = shape
 	collider.position.y = 0.9
 	add_child(collider)
 
-	model = CharacterModel.new()
+
+func set_appearance(appearance: String) -> void:
+	var heading := 0.0
+	if model:
+		heading = model.rotation.y
+		model.queue_free()
+	model = Humanoid.new()
 	add_child(model)
+	model.setup(appearance)
+	model.rotation.y = heading
 
 
 func _physics_process(delta: float) -> void:
@@ -54,4 +64,10 @@ func _physics_process(delta: float) -> void:
 	if direction.length() > 0.05:
 		var heading := atan2(-direction.x, -direction.z)
 		model.rotation.y = lerp_angle(model.rotation.y, heading, 1.0 - exp(-12.0 * delta))
-	model.animate(Vector2(velocity.x, velocity.z).length(), is_on_floor(), delta)
+	var ground_speed := Vector2(get_real_velocity().x, get_real_velocity().z).length()
+	model.animate(ground_speed, is_on_floor())
+	if is_on_floor() and ground_speed > 0.4:
+		_stride += ground_speed * delta
+		if _stride > (0.75 if ground_speed < 2.7 else 1.35):
+			_stride = 0.0
+			stepped.emit()
