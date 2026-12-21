@@ -35,18 +35,20 @@ void fragment() {
 	float ground_floor = 1.0 - step(1.0, uv.y);
 	vec2 ratio = mix(window_ratio, vec2(0.88, 0.7), ground_floor);
 	float window = step(d.x, ratio.x * 0.5) * step(d.y, ratio.y * 0.5) * side;
-	float frame = step(d.x, ratio.x * 0.5 + 0.045) * step(d.y, ratio.y * 0.5 + 0.045) * side;
-	float grain = noise(world_pos.xz * 3.8 * detail_scale) * 0.10;
+	float outer_frame = step(d.x, ratio.x * 0.5 + 0.045) * step(d.y, ratio.y * 0.5 + 0.045) * side;
+	float frame = outer_frame * (1.0 - window);
+	float grain = noise(vec2(across, world_pos.y) * 3.8 * detail_scale) * 0.10;
 	float mottling = noise(world_pos.xz * 0.7) * 0.13;
 	float variation = 0.72 + 0.48 * hash(floor(uv));
 	vec3 wall = wall_color * (0.82 + grain + mottling);
 	wall *= mix(0.58, 1.0, side);
 	wall *= mix(0.62, 1.0, smoothstep(0.0, 2.8, world_pos.y));
-	float floor_band = smoothstep(0.015, 0.0, abs(local.y - 0.03));
+	float floor_band = 1.0 - smoothstep(0.0, 0.015, abs(local.y - 0.03));
 	wall = mix(wall, wall * 0.72, floor_band * side * (1.0 - window));
 	vec3 glass = glass_color * variation;
 	glass += vec3(0.08, 0.12, 0.14) * pow(1.0 - abs(dot(normalize(world_normal), normalize(vec3(0.3, 0.7, 0.5)))), 3.0);
-	ALBEDO = mix(wall, mix(glass, vec3(0.035, 0.055, 0.065), frame), window);
+	ALBEDO = mix(wall, glass, window);
+	ALBEDO = mix(ALBEDO, vec3(0.035, 0.055, 0.065), frame);
 	ROUGHNESS = mix(0.9, 0.12, window);
 	METALLIC = mix(0.0, 0.42, window);
 }
