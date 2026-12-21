@@ -44,6 +44,7 @@ func _ready() -> void:
 	menu.player = player
 	menu.controls = controls
 	menu.hud = hud
+	menu.camera_rig = camera_rig
 	layer.add_child(menu)
 
 
