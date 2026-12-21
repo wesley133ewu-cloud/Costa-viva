@@ -215,6 +215,23 @@ func _build_street_furniture(center: Vector3) -> void:
 		_add("traffic_sign_face", sign_face, sign_red, Transform3D(face_turn, sign_at + Vector3(0, 1.85, 0)))
 		_add("traffic_sign_center", sign_face, sign_white, Transform3D(face_turn.scaled(Vector3(0.72, 0.72, 0.72)), sign_at + Vector3(0, 1.85, -0.055)))
 
+	# Hidrantes pequenos nas calçadas, afastados das lixeiras.
+	var hydrant_body := CylinderMesh.new()
+	hydrant_body.top_radius = 0.19
+	hydrant_body.bottom_radius = 0.23
+	hydrant_body.height = 0.62
+	hydrant_body.radial_segments = 8
+	var hydrant_cap := CylinderMesh.new()
+	hydrant_cap.top_radius = 0.23
+	hydrant_cap.bottom_radius = 0.19
+	hydrant_cap.height = 0.12
+	hydrant_cap.radial_segments = 8
+	var hydrant_red := _flat(Color(0.72, 0.09, 0.07), 0.55)
+	for hydrant_side in [-1.0, 1.0]:
+		var hydrant_at: Vector3 = center + Vector3(hydrant_side * (edge - 2.0), CURB, 6.0)
+		_add("hydrant_body", hydrant_body, hydrant_red, Transform3D(Basis(), hydrant_at + Vector3(0, 0.31, 0)))
+		_add("hydrant_cap", hydrant_cap, hydrant_red, Transform3D(Basis(), hydrant_at + Vector3(0, 0.68, 0)))
+
 
 func _tree(base: Vector3) -> void:
 	var trunk := CylinderMesh.new()
