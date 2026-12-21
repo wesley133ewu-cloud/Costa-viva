@@ -157,6 +157,15 @@ func _build_street_furniture(center: Vector3) -> void:
 	var head := BoxMesh.new()
 	head.size = Vector3(0.5, 0.18, 0.5)
 	var edge := BLOCK / 2 - 0.7
+
+	# Banco urbano compacto em cada quadra.
+	var bench_wood := _flat(Color(0.38, 0.22, 0.12), 0.78)
+	var bench_metal := _flat(Color(0.12, 0.14, 0.16), 0.5)
+	var bench_at: Vector3 = center + Vector3(0, CURB, edge - 2.0)
+	_box(Vector3(2.0, 0.12, 0.58), bench_at + Vector3(0, 0.48, 0), bench_wood)
+	_box(Vector3(2.0, 0.55, 0.12), bench_at + Vector3(0, 0.79, 0.23), bench_wood)
+	for leg_x in [-0.78, 0.78]:
+		_box(Vector3(0.12, 0.46, 0.12), bench_at + Vector3(leg_x, 0.23, 0), bench_metal)
 	for along in [-12.0, 12.0]:
 		for at in [Vector3(along, 0, -edge), Vector3(along, 0, edge),
 				Vector3(-edge, 0, along), Vector3(edge, 0, along)]:
