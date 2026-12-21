@@ -130,7 +130,7 @@ func _build_building(base: Vector3, row: int, faces_south: bool) -> void:
 		drain.bottom_radius = 0.055
 		drain.height = height
 		drain.radial_segments = 8
-		_add("building_drainpipe", drain, balcony_metal if row <= 1 else edge_material,
+		_add("building_drainpipe", drain, edge_material,
 			Transform3D(Basis(), base + Vector3(-width / 2.0 + 0.28, height / 2.0, depth / 2.0 + 0.08)))
 
 	if row >= 2 and faces_south:
