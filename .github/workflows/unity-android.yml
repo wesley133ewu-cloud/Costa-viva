@@ -1,0 +1,38 @@
+name: Unity 6 Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [unity-port]
+    paths:
+      - 'MIGRACAO_UNITY/**'
+      - '.github/workflows/unity-android.yml'
+
+jobs:
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build with Unity
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: MIGRACAO_UNITY
+          unityVersion: 6000.0.32f1
+          targetPlatform: Android
+          buildName: CostaViva
+          buildsPath: build
+          androidAppBundle: false
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Costa-Viva-Android-APK
+          path: build/Android/**/*.apk
+          if-no-files-found: error
