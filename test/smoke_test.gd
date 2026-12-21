@@ -22,20 +22,23 @@ func _run() -> void:
 
 	var start: Vector3 = main.player.position
 	main.controls._stick = Vector2(0, -1)
-	await _frames(120)
+	# Reach the building row; the expanded 80 m blocks moved the curb to x=40.
+	await _frames(700)
 	_check(main.player.position.z < start.z - 3.0, "stick up walks forward")
 
 	main.controls._stick = Vector2(-1, 0)
 	await _frames(240)
-	_check(main.player.position.x > 9.0, "building wall stops the player")
+	_check(main.player.position.x > 14.0 and main.player.position.x < 16.0,
+		"building wall stops the player")
 
 	main.controls._stick = Vector2(1, 0)
-	await _frames(150)
-	_check(main.player.position.x > 19.0, "player steps off the curb onto the road")
+	await _frames(600)
+	_check(main.player.position.x > 40.5, "player steps off the curb onto the road")
 
 	main.controls._stick = Vector2(-1, 0)
 	await _frames(150)
-	_check(main.player.position.x < 17.0 and main.player.position.y > 0.08, "player climbs the curb")
+	_check(main.player.position.x < 40.0 and main.player.position.y > 0.08,
+		"player climbs the curb")
 
 	print("FAILED: %d" % _failures if _failures else "ALL OK")
 	quit(1 if _failures else 0)
