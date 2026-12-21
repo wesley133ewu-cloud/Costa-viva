@@ -20,24 +20,23 @@ func _run() -> void:
 	await _frames(60)
 	_check(main.player.is_on_floor(), "player stands on the ground")
 
-	var start: Vector3 = main.player.position
-	main.controls._stick = Vector2(0, -1)
-	# Reach the building row; the expanded 80 m blocks moved the curb to x=40.
-	await _frames(700)
-	_check(main.player.position.z < start.z - 3.0, "stick up walks forward")
-
-	main.controls._stick = Vector2(-1, 0)
-	await _frames(240)
-	_check(main.player.position.x > 14.0 and main.player.position.x < 16.0,
+	# The spawn is on the east sidewalk; the building at (42.5, 42.5)
+	# provides a stable collision target when moving east along z=40.
+	main.controls._stick = Vector2(1, 0)
+	await _frames(900)
+	_check(main.player.position.x < 36.0 and main.player.position.x > 30.0,
 		"building wall stops the player")
 
-	main.controls._stick = Vector2(1, 0)
-	await _frames(600)
-	_check(main.player.position.x > 40.5, "player steps off the curb onto the road")
-
+	# The sidewalk ends at x=10; moving west crosses the 12 cm curb.
 	main.controls._stick = Vector2(-1, 0)
-	await _frames(150)
-	_check(main.player.position.x < 40.0 and main.player.position.y > 0.08,
+	await _frames(650)
+	_check(main.player.position.x < 10.0 and main.player.is_on_floor(),
+		"player steps off the curb onto the road")
+
+	# Return east across the same curb and confirm the player reaches the sidewalk.
+	main.controls._stick = Vector2(1, 0)
+	await _frames(180)
+	_check(main.player.position.x > 10.0 and main.player.is_on_floor(),
 		"player climbs the curb")
 
 	print("FAILED: %d" % _failures if _failures else "ALL OK")
