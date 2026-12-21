@@ -17,6 +17,7 @@ var _sun: DirectionalLight3D
 var _sky_material: ProceduralSkyMaterial
 var _environment: Environment
 var _day_phase := 0.25
+var _lighting_update_timer := 0.0
 
 
 func _ready() -> void:
@@ -54,7 +55,10 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_day_phase = fposmod(_day_phase + delta * 0.001, TAU)
-	_update_day_cycle()
+	_lighting_update_timer += delta
+	if _lighting_update_timer >= 0.2:
+		_lighting_update_timer = fposmod(_lighting_update_timer, 0.2)
+		_update_day_cycle()
 
 
 func _build_lighting() -> void:
