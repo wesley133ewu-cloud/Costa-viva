@@ -1,21 +1,18 @@
 extends CharacterBody3D
-## Third-person movement, using the camera direction and an animated GLB protagonist.
-
-const CharacterModel := preload("res://scripts/character_model.gd")
-const HERO_MODEL_DATA := "res://assets/characters/costa-viva-hero.glb.b64"
+## Third-person movement using a real rigged retro 32-bit GLB protagonist.
 
 const WALK_SPEED := 2.6
 const RUN_SPEED := 6.2
 const ACCELERATION := 18.0
 const JUMP_VELOCITY := 4.6
 const GRAVITY := 12.0
+const HERO_MODEL_PATH := "res://assets/characters/player_gta.glb"
 
 var controls: Control
 var camera_rig: Node3D
 var model: Node3D
-var external_model := false
 var model_animation_player: AnimationPlayer
-
+var animation_names := {"idle": "parado", "walk": "andar", "run": "correr", "jump": "pular"}
 
 func _ready() -> void:
 	collision_layer = 2
@@ -31,29 +28,21 @@ func _ready() -> void:
 	collider.position.y = 0.9
 	add_child(collider)
 
-	# Usa o protagonista urbano low-poly com jaqueta, criado no próprio projeto.
-	# Não carrega o GLB genérico que estava substituindo o personagem escolhido.
-	model = CharacterModel.new()
-	external_model = false
+	var scene := load(HERO_MODEL_PATH) as PackedScene
+	if scene == null:
+		push_error("Costa Viva: modelo 3D do protagonista não foi encontrado.")
+		return
+	model = scene.instantiate() as Node3D
+	if model == null:
+		push_error("Costa Viva: falha ao instanciar o modelo 3D do protagonista.")
+		return
 	add_child(model)
-
-
-func _load_hero_model() -> Node3D:
-	if not FileAccess.file_exists(HERO_MODEL_DATA):
-		return null
-	var encoded := FileAccess.get_file_as_string(HERO_MODEL_DATA).strip_edges()
-	var glb_bytes := Marshalls.base64_to_raw(encoded)
-	if glb_bytes.is_empty():
-		push_warning("Costa Viva: arquivo do protagonista vazio ou inválido.")
-		return null
-	var document := GLTFDocument.new()
-	var state := GLTFState.new()
-	var error := document.append_from_buffer(glb_bytes, "", state)
-	if error != OK:
-		push_warning("Costa Viva: não foi possível carregar o protagonista GLB.")
-		return null
-	return document.generate_scene(state) as Node3D
-
+	model.scale = Vector3.ONE
+	model_animation_player = _find_animation_player(model)
+	if model_animation_player == null:
+		push_warning("Costa Viva: modelo carregado sem AnimationPlayer.")
+	else:
+		_play_character_animation("idle")
 
 func _find_animation_player(node: Node) -> AnimationPlayer:
 	if node is AnimationPlayer:
@@ -64,8 +53,9 @@ func _find_animation_player(node: Node) -> AnimationPlayer:
 			return found
 	return null
 
-
 func _physics_process(delta: float) -> void:
+	if model == null or controls == null or camera_rig == null:
+		return
 	var input: Vector2 = controls.get_move()
 	var direction: Vector3 = Basis(Vector3.UP, camera_rig.yaw) * Vector3(input.x, 0.0, input.y)
 	var moving := input.length() > 0.08
@@ -81,31 +71,24 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= GRAVITY * delta
 	elif jump:
 		velocity.y = JUMP_VELOCITY
-
 	move_and_slide()
 
 	if direction.length() > 0.05:
 		var heading := atan2(-direction.x, -direction.z)
-		var yaw_offset := PI if external_model else 0.0
-		model.rotation.y = lerp_angle(model.rotation.y, heading + yaw_offset, 1.0 - exp(-12.0 * delta))
+		model.rotation.y = lerp_angle(model.rotation.y, heading + PI, 1.0 - exp(-12.0 * delta))
 
-	if external_model:
-		_update_external_animation(moving, running)
-	elif model is CharacterModel:
-		(model as CharacterModel).animate(Vector2(velocity.x, velocity.z).length(), is_on_floor(), delta)
+	if not is_on_floor():
+		_play_character_animation("jump" if velocity.y > 0.0 else "idle")
+	elif moving:
+		_play_character_animation("run" if running else "walk")
+	else:
+		_play_character_animation("idle")
 
-
-func _update_external_animation(moving: bool, running: bool) -> void:
+func _play_character_animation(kind: String) -> void:
 	if model_animation_player == null:
 		return
-	var animation_name := "idle"
-	if not is_on_floor():
-		animation_name = "jump" if velocity.y > 0.0 else "fall"
-	elif moving:
-		animation_name = "run" if running else "walk"
-	if not model_animation_player.has_animation(animation_name):
-		animation_name = "idle"
-	if model_animation_player.has_animation(animation_name) and model_animation_player.current_animation != animation_name:
-		var clip := model_animation_player.get_animation(animation_name)
-		clip.loop_mode = Animation.LOOP_LINEAR if animation_name in ["idle", "walk", "run"] else Animation.LOOP_NONE
-		model_animation_player.play(animation_name, 0.15)
+	var clip_name: String = animation_names.get(kind, "parado")
+	if not model_animation_player.has_animation(clip_name):
+		return
+	if model_animation_player.current_animation != clip_name:
+		model_animation_player.play(clip_name, 0.12)
