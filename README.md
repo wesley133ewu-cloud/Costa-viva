@@ -1,0 +1,46 @@
+# Costa Viva — Etapa 1
+
+Jogo de mundo aberto original para Android/iOS, feito em **Godot 4.8** (GDScript, renderizador Mobile).
+
+**Status:** o código ainda não foi executado. Rode o teste abaixo antes de continuar.
+
+## Abrir no computador
+1. Baixe o Godot 4.8 (versão padrão, sem .NET) em https://godotengine.org/download
+2. No gerenciador de projetos: *Importar* → escolha `project.godot`
+3. Pressione **F5**. Mouse simula toque; WASD anda, Shift corre, Espaço pula.
+
+## Teste automático
+    godot --headless --path . -s test/smoke_test.gd
+Deve terminar com `ALL OK`.
+
+## Instalar no Android
+1. Instale o OpenJDK 17 e o Android SDK (o Android Studio já traz o SDK).
+2. No Godot: *Editor → Editor Settings → Export → Android*: informe os caminhos do Java e do SDK.
+3. *Editor → Manage Export Templates → Download*.
+4. *Project → Export → Add → Android*.
+5. Ative a depuração USB no celular, conecte o cabo e clique no ícone do Android no topo do editor.
+
+Guia oficial: https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_android.html
+
+iOS exige um Mac com Xcode e conta de desenvolvedor Apple.
+
+## Arquitetura
+| Arquivo | Sistema |
+|---|---|
+| `scripts/main.gd` | monta e conecta os sistemas; iluminação e céu |
+| `scripts/city.gd` | geração da cidade |
+| `scripts/player.gd` | movimentação e física |
+| `scripts/character_model.gd` | corpo e animação |
+| `scripts/camera_rig.gd` | câmera em terceira pessoa |
+| `scripts/touch_controls.gd` | toque e teclado |
+| `scripts/hud.gd` | HUD |
+| `shaders/` | fachadas e mar |
+
+## Próximas etapas
+1. Validar no celular (FPS, controles, visual)
+2. Veículos dirigíveis
+3. Trânsito e pedestres
+4. Modelos 3D e animações prontos (.glb) no lugar das formas geradas
+5. Ciclo dia/noite e clima
+6. Missões, economia, propriedades, salvamento
+7. Carregamento do mapa por blocos para ampliar a cidade
