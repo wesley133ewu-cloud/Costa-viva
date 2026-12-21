@@ -5,6 +5,9 @@ extends Node3D
 
 const FACADE := preload("res://shaders/facade.gdshader")
 const WATER := preload("res://shaders/water.gdshader")
+const ROAD_SURFACE := preload("res://shaders/road.gdshader")
+const CONCRETE_SURFACE := preload("res://shaders/concrete.gdshader")
+const SAND_SURFACE := preload("res://shaders/sand.gdshader")
 
 const BLOCKS := 5
 const BLOCK := 36.0
@@ -43,13 +46,14 @@ func _ready() -> void:
 		for j in BLOCKS:
 			_build_block(i, j)
 	_build_road_paint()
+	_build_road_details()
 	_build_beach()
 	_build_bounds()
 	_flush_batches()
 
 
 func _build_ground() -> void:
-	var asphalt := _surface("asphalt", Color(0.2, 0.2, 0.22), 0.9, 0.35)
+	var asphalt := _shader_surface(ROAD_SURFACE, Color(0.2, 0.205, 0.215))
 	_box(Vector3(HALF * 2, 1, HALF * 2), Vector3(0, -0.5, 0), asphalt, true)
 	# Land outside the playable area, so the map edge does not show a void.
 	_box(Vector3(700, 1, 500), Vector3(0, -0.56, HALF - 250), _surface("land", Color(0.34, 0.38, 0.26), 1.0, 0.1))
@@ -57,7 +61,7 @@ func _build_ground() -> void:
 
 func _build_block(i: int, j: int) -> void:
 	var center := Vector3((i - 2) * PITCH, 0, (j - 2) * PITCH)
-	var sidewalk := _surface("sidewalk", Color(0.66, 0.63, 0.58), 0.85, 0.8)
+	var sidewalk := _shader_surface(CONCRETE_SURFACE, Color(0.58, 0.56, 0.52))
 	_box(Vector3(BLOCK, CURB, BLOCK), center + Vector3(0, CURB / 2, 0), sidewalk, true)
 	_build_street_furniture(center)
 
@@ -143,7 +147,7 @@ func _build_building(base: Vector3, row: int, faces_south: bool) -> void:
 
 func _build_park(center: Vector3) -> void:
 	var grass := _surface("grass", Color(0.25, 0.42, 0.16), 0.95, 0.5)
-	var path := _surface("path", Color(0.72, 0.6, 0.45), 0.9, 0.6)
+	var path := _shader_surface(CONCRETE_SURFACE, Color(0.68, 0.62, 0.52))
 	_box(Vector3(30, 0.02, 30), center + Vector3(0, CURB + 0.01, 0), grass)
 	_box(Vector3(30, 0.02, 3), center + Vector3(0, CURB + 0.02, 0), path)
 	_box(Vector3(3, 0.02, 30), center + Vector3(0, CURB + 0.025, 0), path)
@@ -391,9 +395,44 @@ func _build_road_paint() -> void:
 					_add("stripe", stripe, white, Transform3D(quarter, Vector3(mid + end, 0.008, road + s)))
 
 
+func _build_road_details() -> void:
+	# Tampas metálicas e grelhas de drenagem, integradas ao asfalto.
+	var cover := CylinderMesh.new()
+	cover.top_radius = 0.48
+	cover.bottom_radius = 0.48
+	cover.height = 0.035
+	cover.radial_segments = 24
+	var rim := CylinderMesh.new()
+	rim.top_radius = 0.54
+	rim.bottom_radius = 0.54
+	rim.height = 0.045
+	rim.radial_segments = 24
+	var iron := _flat(Color(0.16, 0.18, 0.19), 0.34)
+	var iron_edge := _flat(Color(0.28, 0.3, 0.3), 0.42)
+	var slot := BoxMesh.new()
+	slot.size = Vector3(0.055, 0.012, 0.58)
+	var grate := BoxMesh.new()
+	grate.size = Vector3(0.95, 0.025, 0.22)
+	for i in range(-2, 3):
+		for j in range(-2, 3):
+			if (i + j) % 2 == 0:
+				var at := Vector3(float(i) * PITCH + 3.2, 0.018, float(j) * PITCH + 2.4)
+				_add("manhole_rim", rim, iron_edge, Transform3D(Basis(), at))
+				_add("manhole_cover", cover, iron, Transform3D(Basis(), at + Vector3(0, 0.025, 0)))
+				for k in range(-2, 3):
+					_add("manhole_slot", slot, iron_edge,
+						Transform3D(Basis(), at + Vector3(0, 0.052, float(k) * 0.13)))
+	for block_index in range(BLOCKS + 1):
+		var road_edge := (float(block_index) - BLOCKS / 2.0) * PITCH
+		for along in range(-108, 109, 24):
+			for side in [-1.0, 1.0]:
+				var drain_at := Vector3(road_edge + side * 5.05, 0.018, float(along))
+				_add("storm_drain", grate, iron, Transform3D(Basis(), drain_at))
+
+
 func _build_beach() -> void:
-	var promenade := _surface("promenade", Color(0.82, 0.78, 0.7), 0.8, 0.7)
-	var sand := _surface("sand", Color(0.88, 0.74, 0.5), 1.0, 0.9)
+	var promenade := _shader_surface(CONCRETE_SURFACE, Color(0.72, 0.68, 0.59))
+	var sand := _shader_surface(SAND_SURFACE, Color(0.78, 0.64, 0.44))
 	_box(Vector3(HALF * 2, CURB + 1, 8), Vector3(0, CURB - (CURB + 1) / 2, HALF + 4), promenade, true)
 	_box(Vector3(700, 1, 28), Vector3(0, -0.5, HALF + 22), sand, true)
 	var sea := PlaneMesh.new()
@@ -519,6 +558,21 @@ func _detail_texture() -> NoiseTexture2D:
 
 
 ## Flat color plus generated grain, mapped in world space so it never stretches.
+
+func _shader_surface(shader: Shader, color: Color) -> ShaderMaterial:
+	var key := "shader_surface_%s" % shader.resource_path
+	if not _materials.has(key):
+		var material := ShaderMaterial.new()
+		material.shader = shader
+		if shader == ROAD_SURFACE:
+			material.set_shader_parameter("asphalt_color", color)
+		elif shader == CONCRETE_SURFACE:
+			material.set_shader_parameter("concrete_color", color)
+		elif shader == SAND_SURFACE:
+			material.set_shader_parameter("sand_color", color)
+		_materials[key] = material
+	return _materials[key]
+
 func _surface(key: String, color: Color, roughness: float, scale_uv: float) -> StandardMaterial3D:
 	if not _materials.has(key):
 		var noise := FastNoiseLite.new()
