@@ -50,7 +50,6 @@ func _ready() -> void:
 		var elbow := _joint(shoulder, Vector3(0, -0.31, 0))
 		_capsule(elbow, 0.06, 0.34, Vector3(0, -0.14, 0), skin)
 		_capsule(elbow, 0.052, 0.13, Vector3(0, -0.32, -0.01), skin)
-		_hips.size()
 		_shoulders.append(shoulder)
 		_elbows.append(elbow)
 
