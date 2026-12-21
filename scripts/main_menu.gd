@@ -4,6 +4,7 @@ extends Control
 var player: CharacterBody3D
 var controls: Control
 var hud: Control
+var _menu_layer: Control
 var _root: VBoxContainer
 var _home: VBoxContainer
 var _settings: VBoxContainer
@@ -18,14 +19,18 @@ func _ready() -> void:
 
 
 func _build_interface() -> void:
+	_menu_layer = Control.new()
+	_menu_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_menu_layer)
+
 	var shade := ColorRect.new()
 	shade.color = Color(0.015, 0.025, 0.04, 0.88)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(shade)
+	_menu_layer.add_child(shade)
 
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
+	_menu_layer.add_child(center)
 
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(420, 0)
@@ -133,7 +138,8 @@ func _pause_game() -> void:
 
 func _set_game_active(active: bool) -> void:
 	_is_active = active
-	visible = not active
+	visible = true
+	_menu_layer.visible = not active
 	_pause_button.visible = active
 	if is_instance_valid(player):
 		player.set_physics_process(active)
