@@ -71,7 +71,7 @@ func _physics_process(delta: float) -> void:
 	var input: Vector2 = controls.get_move()
 	var direction: Vector3 = Basis(Vector3.UP, camera_rig.yaw) * Vector3(input.x, 0.0, input.y)
 	var moving := input.length() > 0.08
-	var running := controls.is_running()
+	var running: bool = controls.is_running()
 	var speed := RUN_SPEED if running else WALK_SPEED
 	var target := direction * speed
 	var flat := Vector3(velocity.x, 0.0, velocity.z).move_toward(target, ACCELERATION * delta)
