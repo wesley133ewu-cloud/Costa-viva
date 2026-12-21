@@ -11,4 +11,5 @@ class COSTAVIVAUE_API ACostaVivaGameMode : public AGameModeBase
 
 public:
     ACostaVivaGameMode();
+    virtual void BeginPlay() override;
 };
