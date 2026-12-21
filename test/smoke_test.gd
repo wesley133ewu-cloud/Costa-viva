@@ -11,6 +11,11 @@ func _initialize() -> void:
 func _run() -> void:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
+	await _frames(2)
+	if not is_instance_valid(main.get("menu")):
+		push_error("Main menu was not initialized")
+		quit(1)
+		return
 	main.menu._start_game()
 	await _frames(60)
 	_check(main.player.is_on_floor(), "player stands on the ground")
