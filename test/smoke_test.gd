@@ -55,6 +55,7 @@ func _run() -> void:
 
 	await _test_menu(main)
 	await _test_character(main)
+	await _test_hills_and_gangs(main)
 	print("FAILED: %d" % _failures if _failures else "ALL OK")
 	quit(1 if _failures else 0)
 
@@ -129,6 +130,34 @@ func _test_character(main: Node) -> void:
 	_check(player.model_id == "modelo_1.glb" and Hero.choices().size() == 3, "invalid file is rejected")
 	player.set_model("missing.glb", false)
 	_check(player.model_id == "", "missing model falls back to the default")
+
+
+func _test_hills_and_gangs(main: Node) -> void:
+	var menu = main.menu
+	var player = main.player
+	var gangs = main.gangs
+	menu.new_game(1)
+	player.position = Vector3(300, 45, -900)
+	await _frames(240)
+	_check(player.is_on_floor() and player.position.y > 10.0, "player stands on the hill")
+	for gang in 2:
+		var member: Dictionary = gangs.members[gang * 4]
+		player.position = member.home + Vector3(0, 1, -1.0)
+		await _frames(60)
+		_check(member.body.is_on_floor(), "gang %d stands on its turf" % gang)
+		player.health = 100.0
+		gangs.punch(member.body.position - Vector3(0, 0, 1), Vector3(0, 0, 1))
+		_check(gangs.any_hostile(), "a punch angers gang %d" % gang)
+		await _frames(300)
+		_check(player.health < 100.0, "gang %d fights back" % gang)
+		gangs.reset()
+	var first: Dictionary = gangs.members[0]
+	for i in 3:
+		gangs.punch(first.body.position - Vector3(0, 0, 1), Vector3(0, 0, 1))
+	_check(first.health == 0, "three punches knock a member out")
+	player.take_damage(200.0)
+	_check(player.health == 100.0 and player.position.distance_to(Vector3(16.2, 0.2, 40)) < 0.1
+		and not gangs.any_hostile(), "a knocked out player returns to the start")
 
 
 func _layout() -> void:

@@ -1,0 +1,145 @@
+extends Node3D
+## Two original street gangs: they hang around their turf and fight back when punched.
+
+const Hero := preload("res://scripts/hero_model.gd")
+
+const MEMBERS := 4
+const ACTIVE_DISTANCE := 90.0
+const HITS := 3
+const DAMAGE := 8.0
+## Turf name, center and shirt texture.
+const GANGS := [
+	["Maré", Vector3(-25, 0.5, 150), "res://assets/characters/hero/gang_mare.png"],
+	["Ladeira", Vector3(0, 6.0, -760), "res://assets/characters/hero/gang_ladeira.png"],
+]
+
+var player: CharacterBody3D
+var members: Array[Dictionary] = []
+var _clips := {}
+
+
+func _ready() -> void:
+	var built := Hero.build("")
+	var template: Node3D = built.node
+	_clips = built.clips
+	for g in GANGS.size():
+		for i in MEMBERS:
+			var body := CharacterBody3D.new()
+			body.collision_layer = 4
+			body.collision_mask = 1
+			var shape := CapsuleShape3D.new()
+			shape.radius = 0.35
+			shape.height = 1.8
+			var collider := CollisionShape3D.new()
+			collider.shape = shape
+			collider.position.y = 0.9
+			body.add_child(collider)
+			var model: Node3D = template.duplicate()
+			_dress(model, load(GANGS[g][2]))
+			body.add_child(model)
+			add_child(body)
+			var home: Vector3 = GANGS[g][1] + Vector3(cos(i * TAU / MEMBERS), 0, sin(i * TAU / MEMBERS)) * 4.0
+			members.append({"gang": g, "body": body, "model": model, "home": home,
+				"animation": model.find_children("*", "AnimationPlayer", true, false)[0]})
+	template.free()
+	reset()
+
+
+func _dress(model: Node3D, texture: Texture2D) -> void:
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		for surface in mesh.mesh.get_surface_count():
+			var material := mesh.mesh.surface_get_material(surface)
+			if material.resource_name == "MI_Superhero_Male":
+				var shirt: StandardMaterial3D = material.duplicate()
+				shirt.albedo_texture = texture
+				mesh.set_surface_override_material(surface, shirt)
+
+
+func reset() -> void:
+	for member in members:
+		_revive(member)
+
+
+func turf_at(at: Vector3) -> String:
+	for gang in GANGS:
+		if Vector2(at.x - gang[1].x, at.z - gang[1].z).length() < 30.0:
+			return gang[0]
+	return ""
+
+
+func any_hostile() -> bool:
+	return members.any(func(m): return m.hostile and m.health > 0)
+
+
+## The player's punch: hits the closest member in front, and angers that whole gang.
+func punch(origin: Vector3, forward: Vector3) -> void:
+	var target := {}
+	var closest := 1.9
+	for member in members:
+		var offset: Vector3 = member.body.position - origin
+		var distance := offset.length()
+		if member.health > 0 and distance < closest and (distance < 0.5 or forward.dot(offset / distance) > 0.4):
+			target = member
+			closest = distance
+	if target.is_empty():
+		return
+	target.health -= 1
+	for member in members:
+		if member.gang == target.gang:
+			member.hostile = true
+	if target.health <= 0:
+		target.wait = 30.0
+		target.animation.play("Death01", 0.1)
+
+
+func _revive(member: Dictionary) -> void:
+	member.body.position = member.home
+	member.body.velocity = Vector3.ZERO
+	member.health = HITS
+	member.hostile = false
+	member.wait = 0.0
+	member.cooldown = 0.0
+	member.goal = member.home
+
+
+func _physics_process(delta: float) -> void:
+	for member in members:
+		var body: CharacterBody3D = member.body
+		var near := body.position.distance_to(player.position) < ACTIVE_DISTANCE
+		body.visible = near
+		member.animation.active = near
+		if member.health <= 0:
+			member.wait -= delta
+			if member.wait <= 0.0:
+				_revive(member)
+			continue
+		if not near:
+			member.hostile = false
+			continue
+		member.cooldown = maxf(member.cooldown - delta, 0.0)
+		if body.position.distance_to(member.home) > 45.0:
+			member.hostile = false
+			member.goal = member.home
+		var goal: Vector3 = player.position if member.hostile else member.goal
+		var offset := Vector3(goal.x - body.position.x, 0, goal.z - body.position.z)
+		var distance := offset.length()
+		var direction := offset / distance if distance > 0.01 else Vector3.ZERO
+		var speed := 3.8 if member.hostile else 1.2
+		var clip: String = _clips.run if member.hostile else _clips.walk
+		if distance < (1.2 if member.hostile else 0.5):
+			speed = 0.0
+			clip = _clips.idle
+			if member.hostile and member.cooldown == 0.0 and absf(player.position.y - body.position.y) < 1.5:
+				member.cooldown = 1.3
+				player.take_damage(DAMAGE)
+			elif not member.hostile and randf() < delta * 0.25:
+				member.goal = member.home + Vector3(randf_range(-5, 5), 0, randf_range(-5, 5))
+		if member.cooldown > 0.8:
+			clip = _clips.punch
+		body.velocity = Vector3(direction.x * speed, body.velocity.y - 12.0 * delta, direction.z * speed)
+		body.move_and_slide()
+		if direction != Vector3.ZERO:
+			member.model.rotation.y = lerp_angle(member.model.rotation.y, atan2(direction.x, direction.z), 1.0 - exp(-10.0 * delta))
+		var animation: AnimationPlayer = member.animation
+		if animation.current_animation != clip:
+			animation.play(clip, 0.15)

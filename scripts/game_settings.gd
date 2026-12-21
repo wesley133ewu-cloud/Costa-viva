@@ -22,7 +22,7 @@ const ENGLISH := {
 	"Direita": "Right", "Correr": "Run", "Pular": "Jump", "Pressione uma tecla": "Press a key",
 	"Controle: analógicos movem e olham, A pula, B soca, X ou RB correm, Start pausa.":
 		"Gamepad: sticks move and look, A jumps, B punches, X or RB run, Start pauses.",
-	"Soco": "Punch", "SOCO": "PUNCH", "PERSONAGEM": "CHARACTER", "Modelo": "Model",
+	"VIDA": "HEALTH", "TERRITÓRIO": "TURF", "Soco": "Punch", "SOCO": "PUNCH", "PERSONAGEM": "CHARACTER", "Modelo": "Model",
 	"Padrão": "Default", "Clássico": "Classic", "Virar de costas": "Turn around",
 	"Sim": "Yes", "Não": "No", "IMPORTAR GLB / GLTF": "IMPORT GLB / GLTF",
 	"Modelo importado.": "Model imported.", "Modelo não suportado.": "Unsupported model.",

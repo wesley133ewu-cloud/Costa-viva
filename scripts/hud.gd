@@ -5,6 +5,7 @@ const Settings := preload("res://scripts/game_settings.gd")
 const City := preload("res://scripts/city.gd")
 
 var player: CharacterBody3D
+var gangs: Node
 var _title := Label.new()
 var _district := Label.new()
 var _status := Label.new()
@@ -42,9 +43,11 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	var turf: String = gangs.turf_at(player.position)
 	_district.text = City.district_name(player.position.z)
+	_title.text = "COSTA VIVA" if turf.is_empty() else "%s %s" % [Settings.t("TERRITÓRIO"), turf.to_upper()]
 	var moving := Vector2(player.velocity.x, player.velocity.z).length() > 0.2
 	var player_controls = player.get("controls")
 	var running: bool = moving and player_controls.is_running()
 	var movement_text := Settings.t("CORRENDO" if running else ("CAMINHANDO" if moving else "PARADO"))
-	_status.text = "%s   •   %d FPS" % [movement_text, Engine.get_frames_per_second()]
+	_status.text = "%s %d   •   %s   •   %d FPS" % [Settings.t("VIDA"), ceili(player.health), movement_text, Engine.get_frames_per_second()]

@@ -1,6 +1,9 @@
 extends CharacterBody3D
 ## Third-person movement and animation of a swappable rigged protagonist.
 
+signal punched(origin: Vector3, forward: Vector3)
+signal knocked_out
+
 const Hero := preload("res://scripts/hero_model.gd")
 
 const WALK_SPEED := 2.6
@@ -14,6 +17,8 @@ var camera_rig: Node3D
 var model: Node3D
 var model_animation_player: AnimationPlayer
 var model_id := ""
+var health := 100.0
+var _calm_time := 0.0
 var _clips := {}
 var _turned := false
 var _jumped := false
@@ -61,11 +66,16 @@ func _physics_process(delta: float) -> void:
 	if model == null or controls == null or camera_rig == null:
 		return
 	_punch_left = maxf(_punch_left - delta, 0.0)
+	_calm_time += delta
+	if _calm_time > 6.0:
+		health = minf(health + 4.0 * delta, 100.0)
 	if controls.consume_punch() and _punch_left == 0.0 and is_on_floor() and _clips.has("punch"):
 		var kind := "punch2" if _second_punch and _clips.has("punch2") else "punch"
 		_second_punch = not _second_punch
 		_punch_left = model_animation_player.get_animation(_clips[kind]).length
 		_play_character_animation(kind)
+		var yaw := model.rotation.y - (PI if _turned else 0.0)
+		punched.emit(position, Vector3(sin(yaw), 0, cos(yaw)))
 	var input: Vector2 = controls.get_move()
 	if _punch_left > 0.0:
 		input = Vector2.ZERO
@@ -100,6 +110,12 @@ func _physics_process(delta: float) -> void:
 		_play_character_animation("run" if running else "walk")
 	else:
 		_play_character_animation("idle")
+
+func take_damage(amount: float) -> void:
+	_calm_time = 0.0
+	health = maxf(health - amount, 0.0)
+	if health == 0.0:
+		knocked_out.emit()
 
 func consume_jumped() -> bool:
 	var jumped := _jumped

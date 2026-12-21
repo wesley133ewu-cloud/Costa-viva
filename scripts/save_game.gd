@@ -31,7 +31,7 @@ static func read(slot: int) -> Dictionary:
 	for key in NUMBERS:
 		if not data.get(key) is float or not is_finite(data[key]):
 			return {}
-	if absf(data.x) > 700.0 or absf(data.z) > 750.0 or data.y < -5.0 or data.y > 200.0:
+	if absf(data.x) > 700.0 or absf(data.z) > 1050.0 or data.y < -5.0 or data.y > 200.0:
 		return {}
 	return data
 

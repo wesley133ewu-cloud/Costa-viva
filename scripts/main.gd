@@ -4,6 +4,7 @@ extends Node3D
 const Settings := preload("res://scripts/game_settings.gd")
 const Save := preload("res://scripts/save_game.gd")
 const GameAudio := preload("res://scripts/game_audio.gd")
+const Gangs := preload("res://scripts/gangs.gd")
 const City := preload("res://scripts/city.gd")
 const Player := preload("res://scripts/player.gd")
 const CameraRig := preload("res://scripts/camera_rig.gd")
@@ -13,6 +14,7 @@ const MainMenu := preload("res://scripts/main_menu.gd")
 const LoadingScreen := preload("res://scripts/loading_screen.gd")
 
 var city: City
+var gangs: Gangs
 var player: Player
 var camera_rig: CameraRig
 var controls: TouchControls
@@ -57,9 +59,15 @@ func _ready() -> void:
 	add_child(camera_rig)
 	player.camera_rig = camera_rig
 	city.configure_streaming(player)
+	gangs = Gangs.new()
+	gangs.player = player
+	add_child(gangs)
+	player.punched.connect(gangs.punch)
+	player.knocked_out.connect(_respawn)
 
 	hud = Hud.new()
 	hud.player = player
+	hud.gangs = gangs
 	layer.add_child(hud)
 
 	menu = MainMenu.new()
@@ -70,7 +78,16 @@ func _ready() -> void:
 	loading_screen.dismiss()
 
 
+func _respawn() -> void:
+	player.position = City.SPAWN
+	player.velocity = Vector3.ZERO
+	player.health = 100.0
+	_last_position = player.position
+	gangs.reset()
+
+
 func set_playing(playing: bool) -> void:
+	gangs.process_mode = Node.PROCESS_MODE_INHERIT if playing else Node.PROCESS_MODE_DISABLED
 	player.set_physics_process(playing)
 	player.model_animation_player.speed_scale = 1.0 if playing else 0.0
 	controls.set_active(playing)
@@ -91,6 +108,8 @@ func capture(data: Dictionary) -> void:
 func restore(data: Dictionary) -> void:
 	player.position = Vector3(data.x, data.y, data.z)
 	player.velocity = Vector3.ZERO
+	player.health = 100.0
+	gangs.reset()
 	_last_position = player.position
 	_day_phase = data.day_phase
 	_update_day_cycle()

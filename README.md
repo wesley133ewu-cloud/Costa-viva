@@ -48,6 +48,10 @@ Sons e música são gerados por `scripts/game_audio.gd`.
 O modelo precisa ter animações de parado e andar, ou usar o esqueleto da Universal Animation Library.
 Corpo e animações padrão: [Quaternius](https://quaternius.com), CC0. A roupa foi pintada na textura.
 
+## Morro e gangues
+O Morro do Mirante fica ao norte e a praia ao sul. Duas gangues (Maré e Ladeira) revidam quando
+levam soco; três socos derrubam um membro. Sem vida, o jogador volta ao ponto inicial.
+
 ## Próximas etapas
 1. Validar no celular (FPS, controles, visual)
 2. Veículos dirigíveis

@@ -119,6 +119,7 @@ static func _borrow_library(node: Node3D, player: AnimationPlayer) -> AnimationP
 	if player != null:
 		player.free()
 	player = AnimationPlayer.new()
+	player.name = "HeroAnimations" # An explicit name lets the model be duplicated.
 	node.add_child(player)
 	var path := String(node.get_path_to(skeleton))
 	var source := (load(LIBRARY_PATH) as PackedScene).instantiate()

@@ -32,9 +32,14 @@ var _stream_target: Node3D
 var _stream_timer := 0.0
 var stream_distance := 260.0
 const STREAM_CHUNK_HALF := 55.0
+## Northern hills, beyond the flat city.
+const HILL_END := 1000.0
+const HILL_STEP := 10.0
 
 
 static func district_name(z: float) -> String:
+	if z < -HALF:
+		return "Morro do Mirante"
 	if z > HALF:
 		return "Praia do Farol"
 	if z > 72.0:
@@ -60,6 +65,7 @@ func _ready() -> void:
 	_begin_stream_chunk(Vector3(0, 0, HALF + 24.0), "praia")
 	_build_beach()
 	_end_stream_chunk()
+	_build_hills()
 	_build_bounds()
 
 func configure_streaming(target: Node3D) -> void:
@@ -580,13 +586,70 @@ func _build_beach() -> void:
 		_box(Vector3(0.9, 0.03, 1.9), at + Vector3(1.2, 0.02, 0), _flat(cloth.lightened(0.3), 0.9))
 
 
+## Ground height north of the city: flat behind the last block, then rolling hills.
+static func hill_height(x: float, z: float) -> float:
+	var depth := -HALF - z
+	return smoothstep(40.0, 260.0, depth) * (26.0 + 12.0 * sin(x * 0.011) + 7.0 * cos(x * 0.027 + depth * 0.019))
+
+
+static func _hill_road(z: float) -> float:
+	return 120.0 * sin((-HALF - z) * 0.018)
+
+
+func _build_hills() -> void:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var columns := int(HALF * 2.0 / HILL_STEP)
+	var rows := int((HILL_END - HALF) / HILL_STEP)
+	for row in rows + 1:
+		var z := -HALF - row * HILL_STEP
+		for column in columns + 1:
+			var x := -HALF + column * HILL_STEP
+			var on_road := absf(x - _hill_road(z)) < 9.0
+			surface.set_color(Color(0.22, 0.22, 0.23) if on_road else
+				Color(0.33, 0.4, 0.2).lerp(Color(0.5, 0.4, 0.27), clampf(hill_height(x, z) / 45.0, 0.0, 1.0)))
+			surface.add_vertex(Vector3(x, hill_height(x, z), z))
+	for row in rows:
+		for column in columns:
+			var a := row * (columns + 1) + column
+			var b := a + columns + 1
+			for index in [a, b, a + 1, a + 1, b, b + 1]:
+				surface.add_index(index)
+	surface.generate_normals()
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.roughness = 1.0
+	surface.set_material(material)
+	var mesh := surface.commit()
+	var ground := MeshInstance3D.new()
+	ground.mesh = mesh
+	add_child(ground)
+	var collider := CollisionShape3D.new()
+	collider.shape = mesh.create_trimesh_shape()
+	_solids.add_child(collider)
+
+	var colors := [Color("e9b9a0"), Color("9fc7c4"), Color("f0dfa8"), Color("c98d5a")]
+	for i in 60:
+		var at := Vector3(_rng.randf_range(-600, 600), 0, _rng.randf_range(-HILL_END + 30, -HALF - 90))
+		if absf(at.x - _hill_road(at.z)) < 22.0 or (at - Vector3(0, 0, -760)).length() < 25.0:
+			continue
+		var height := _rng.randi_range(1, 2) * 3.2
+		at.y = hill_height(at.x, at.z)
+		# The walls reach 4 m below the floor so no house floats on a slope.
+		_box(Vector3(9, height + 4.0, 8), at + Vector3(0, (height - 4.0) / 2.0, 0),
+			_facade(colors[i % colors.size()], Vector2(2.4, 3.2), Vector2(0.6, 0.55)), true)
+		_box(Vector3(9.6, 0.4, 8.6), at + Vector3(0, height + 0.2, 0), _flat(Color("8c4a36"), 0.9))
+	_sign("Mirante da Ladeira", Vector3(10, hill_height(10, -775) + 4.0, -775))
+
+
 func _build_bounds() -> void:
-	var length := HALF * 2.0 + 162.0
-	var mid_z := 81.0
-	_collider(Vector3(1, 20, length), Vector3(-HALF - 0.5, 10, mid_z))
-	_collider(Vector3(1, 20, length), Vector3(HALF + 0.5, 10, mid_z))
-	_collider(Vector3(HALF * 2, 20, 1), Vector3(0, 10, -HALF - 0.5))
-	_collider(Vector3(HALF * 2, 20, 1), Vector3(0, 10, HALF + 162.0))
+	var south := HALF + 162.0
+	var length := HILL_END + south
+	var mid_z := (south - HILL_END) / 2.0
+	_collider(Vector3(1, 140, length), Vector3(-HALF - 0.5, 70, mid_z))
+	_collider(Vector3(1, 140, length), Vector3(HALF + 0.5, 70, mid_z))
+	_collider(Vector3(HALF * 2, 140, 1), Vector3(0, 70, -HILL_END - 0.5))
+	_collider(Vector3(HALF * 2, 20, 1), Vector3(0, 10, south))
 
 
 func _box(size: Vector3, at: Vector3, material: Material, solid := false) -> void:
