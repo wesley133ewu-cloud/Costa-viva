@@ -40,6 +40,7 @@ func _ready() -> void:
 	camera_rig.controls = controls
 	add_child(camera_rig)
 	player.camera_rig = camera_rig
+	city.configure_streaming(player)
 
 	var hud := Hud.new()
 	hud.player = player
