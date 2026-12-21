@@ -1,4 +1,5 @@
 name: Android APK
+# Rebuild after applying the custom Costa Viva Android icon.
 
 on:
   push:
