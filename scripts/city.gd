@@ -150,12 +150,21 @@ func _build_street_furniture(center: Vector3) -> void:
 	lamp.emission = Color(1.0, 0.58, 0.22)
 	lamp.emission_energy_multiplier = 2.0
 	var pole := CylinderMesh.new()
-	pole.top_radius = 0.07
-	pole.bottom_radius = 0.11
+	pole.top_radius = 0.065
+	pole.bottom_radius = 0.12
 	pole.height = 5.0
-	pole.radial_segments = 8
+	pole.radial_segments = 12
+	var base_ring := CylinderMesh.new()
+	base_ring.top_radius = 0.19
+	base_ring.bottom_radius = 0.22
+	base_ring.height = 0.22
+	base_ring.radial_segments = 12
+	var arm := BoxMesh.new()
+	arm.size = Vector3(0.85, 0.09, 0.11)
 	var head := BoxMesh.new()
-	head.size = Vector3(0.5, 0.18, 0.5)
+	head.size = Vector3(0.58, 0.16, 0.34)
+	var diffuser := BoxMesh.new()
+	diffuser.size = Vector3(0.43, 0.035, 0.23)
 	var edge := BLOCK / 2 - 0.7
 
 	# Banco urbano compacto em cada quadra.
@@ -170,8 +179,11 @@ func _build_street_furniture(center: Vector3) -> void:
 		for at in [Vector3(along, 0, -edge), Vector3(along, 0, edge),
 				Vector3(-edge, 0, along), Vector3(edge, 0, along)]:
 			var base: Vector3 = center + at + Vector3(0, CURB, 0)
+			_add("lamp_base_ring", base_ring, metal, Transform3D(Basis(), base + Vector3(0, 0.18, 0)))
 			_add("pole", pole, metal, Transform3D(Basis(), base + Vector3(0, 2.5, 0)))
-			_add("lamp", head, lamp, Transform3D(Basis(), base + Vector3(0, 5.05, 0)))
+			_add("lamp_arm", arm, metal, Transform3D(Basis(), base + Vector3(0.34, 4.92, 0)))
+			_add("lamp", head, metal, Transform3D(Basis(), base + Vector3(0.68, 4.91, 0)))
+			_add("lamp_diffuser", diffuser, lamp, Transform3D(Basis(), base + Vector3(0.68, 4.81, 0)))
 			_collider(Vector3(0.22, 5, 0.22), base + Vector3(0, 2.5, 0))
 			# Duas luzes suaves por quadra para manter o custo baixo no celular.
 			if at.x == -edge and (along == -12.0 or along == 12.0):
@@ -268,22 +280,40 @@ func _build_street_furniture(center: Vector3) -> void:
 
 
 func _tree(base: Vector3) -> void:
+	var bark := _flat(Color(0.27, 0.17, 0.1), 0.94)
 	var trunk := CylinderMesh.new()
-	trunk.top_radius = 0.12
-	trunk.bottom_radius = 0.2
-	trunk.height = 2.8
-	trunk.radial_segments = 8
-	_add("trunk", trunk, _flat(Color(0.28, 0.18, 0.1), 0.95), Transform3D(Basis(), base + Vector3(0, 1.4, 0)))
-	_collider(Vector3(0.35, 2.8, 0.35), base + Vector3(0, 1.4, 0))
-	var crown := SphereMesh.new()
-	crown.radius = 1.0
-	crown.height = 2.0
-	crown.radial_segments = 10
-	crown.rings = 6
-	var leaves := _surface("leaves", Color(0.2, 0.4, 0.14), 0.95, 1.5)
-	for offset in [Vector3(0, 3.6, 0), Vector3(0.7, 3.0, 0.3), Vector3(-0.6, 3.1, -0.4), Vector3(0.1, 3.0, -0.7)]:
-		var size := _rng.randf_range(0.8, 1.15)
-		_add("crown", crown, leaves, Transform3D(Basis().scaled(Vector3.ONE * size), base + offset))
+	trunk.top_radius = 0.14
+	trunk.bottom_radius = 0.24
+	trunk.height = 3.4
+	trunk.radial_segments = 12
+	_add("tree_trunk", trunk, bark, Transform3D(Basis(), base + Vector3(0, 1.7, 0)))
+	_collider(Vector3(0.38, 3.4, 0.38), base + Vector3(0, 1.7, 0))
+
+	# Camadas de copa facetadas, sem o aspecto de bolas repetidas.
+	var canopy := CylinderMesh.new()
+	canopy.top_radius = 0.08
+	canopy.bottom_radius = 1.0
+	canopy.height = 1.55
+	canopy.radial_segments = 9
+	var leaves := _surface("leaves", Color(0.16, 0.34, 0.13), 0.96, 0.7)
+	for layer in 3:
+		var scale := 1.0 - float(layer) * 0.19
+		var mesh := canopy.duplicate() as CylinderMesh
+		mesh.top_radius = 0.08 * scale
+		mesh.bottom_radius = 1.0 * scale
+		mesh.height = 1.65 * scale
+		_add("tree_canopy_%d" % layer, mesh, leaves,
+			Transform3D(Basis(Vector3.UP, _rng.randf_range(0.0, TAU)), base + Vector3(0, 3.15 + layer * 0.88, 0)))
+	# Pequenos galhos visíveis junto ao tronco.
+	var branch := CylinderMesh.new()
+	branch.top_radius = 0.045
+	branch.bottom_radius = 0.075
+	branch.height = 0.9
+	branch.radial_segments = 8
+	for side in [-1.0, 1.0]:
+		var tilt := Basis(Vector3.FORWARD, side * 0.72)
+		_add("tree_branch", branch, bark,
+			Transform3D(tilt, base + Vector3(side * 0.35, 2.25, 0)))
 
 
 func _palm(base: Vector3) -> void:
@@ -424,9 +454,34 @@ func _flat(color: Color, roughness: float) -> StandardMaterial3D:
 	if not _materials.has(key):
 		var material := StandardMaterial3D.new()
 		material.albedo_color = color
+		material.albedo_texture = _detail_texture()
 		material.roughness = roughness
+		material.uv1_triplanar = true
+		material.uv1_world_triplanar = true
+		material.uv1_scale = Vector3.ONE * 0.42
+		material.metallic = 0.04 if roughness < 0.6 else 0.0
 		_materials[key] = material
 	return _materials[key]
+
+
+func _detail_texture() -> NoiseTexture2D:
+	if not _materials.has("shared_detail_texture"):
+		var noise := FastNoiseLite.new()
+		noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+		noise.frequency = 0.32
+		noise.fractal_octaves = 4
+		noise.fractal_gain = 0.48
+		var ramp := Gradient.new()
+		ramp.set_color(0, Color(0.68, 0.68, 0.68))
+		ramp.set_color(1, Color(1.16, 1.16, 1.16))
+		var texture := NoiseTexture2D.new()
+		texture.width = 512
+		texture.height = 512
+		texture.seamless = true
+		texture.noise = noise
+		texture.color_ramp = ramp
+		_materials["shared_detail_texture"] = texture
+	return _materials["shared_detail_texture"]
 
 
 ## Flat color plus generated grain, mapped in world space so it never stretches.
