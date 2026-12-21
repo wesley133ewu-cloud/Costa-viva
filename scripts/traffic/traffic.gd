@@ -17,6 +17,10 @@ enum {RED, AMBER, GO}
 var mats
 var player: Node3D
 var cars: Array[Car] = []
+## Parked or player-owned cars, no AI.
+var idle: Array[Car] = []
+var _horn := AudioStreamPlayer3D.new()
+var _horn_wait := 0.0
 var clock := 0.0
 var forced_red := false
 var engine_stream: AudioStream
@@ -59,6 +63,33 @@ func set_count(count: int) -> void:
 		cars.append(car)
 		_routes[car] = route
 		_place(car, route.from_point, route.heading)
+
+
+func _ready() -> void:
+	_horn.stream = load("res://assets/audio/horn.wav")
+	_horn.max_distance = 40.0
+	_horn.volume_db = -6.0
+	add_child(_horn)
+
+
+func add_parked(at: Vector3, angle: float, type: int, color: int) -> Car:
+	var car := Car.new()
+	car.setup(mats, type, color)
+	add_child(car)
+	car.position = at
+	car.rotation.y = angle
+	if engine_stream:
+		car.engine.stream = engine_stream
+	idle.append(car)
+	return car
+
+
+## Takes a car away from the AI so the player can drive it.
+func claim(car: Car) -> void:
+	cars.erase(car)
+	_routes.erase(car)
+	if car not in idle:
+		idle.append(car)
 
 
 func _free_spot(at: Vector3, radius: float) -> bool:
@@ -120,23 +151,30 @@ func _physics_process(delta: float) -> void:
 		var state := light(axis)
 		for lens in 3:
 			mats.signals[axis][lens].emission_energy_multiplier = 2.5 if lens == 2 - state else 0.0
+	_horn_wait -= delta
 	for car in cars:
 		_drive(car, delta)
 
 
-## Free distance ahead, considering other cars and the player.
-func _gap(car: Car, forward: Vector3) -> float:
+## Free bumper-to-bumper distance ahead, considering every car and the player.
+func _gap(car: Car, forward: Vector3) -> Array:
 	var gap := 100.0
-	var others: Array = [player] if player else []
+	var by_player := false
+	var others: Array = [player] if player and not player.vehicle else []
 	others.append_array(cars)
+	others.append_array(idle)
 	for other in others:
 		if other == car:
 			continue
 		var offset: Vector3 = other.position - car.position
 		var ahead := offset.dot(forward)
-		if ahead > 0.0 and ahead < gap and (offset - forward * ahead).length() < (1.9 if other != player else 1.6):
-			gap = ahead
-	return gap
+		if ahead <= 0.0 or (offset - forward * ahead).length() > (1.9 if other != player else 1.6):
+			continue
+		var bumper: float = ahead - car.length() / 2 - (0.3 if other == player else other.length() / 2)
+		if bumper < gap:
+			gap = bumper
+			by_player = other == player or other == player.vehicle
+	return [gap, by_player]
 
 
 func _drive(car: Car, delta: float) -> void:
@@ -147,18 +185,23 @@ func _drive(car: Car, delta: float) -> void:
 	if route.turning:
 		target = 4.5
 	else:
-		remaining = (route.to_point - car.position).dot(route.heading)
+		remaining = (route.to_point - car.position).dot(route.heading) - maxf(0.0, car.length() - 4.8) / 2
 		target = minf(target, 4.0 + maxf(0.0, remaining - 4.0) * 0.4)
 		var state := light(0 if absf(route.heading.z) > 0.5 else 1)
 		var braking := car.speed * car.speed / 14.0
 		if state == RED and remaining > -0.5 or state == AMBER and remaining > braking + 1.0:
 			target = minf(target, sqrt(maxf(0.0, remaining - 0.2) * 8.0))
-	var gap := _gap(car, forward)
-	var blocked := gap < 7.0
-	target = minf(target, maxf(0.0, gap - 6.0) * 1.2)
+	var ahead := _gap(car, forward)
+	var gap: float = ahead[0]
+	var blocked := gap < 2.5
+	target = minf(target, maxf(0.0, gap - 1.5) * 1.2)
+	if ahead[1] and blocked and car.speed < 0.3 and _horn_wait <= 0.0:
+		_horn_wait = 5.0
+		_horn.position = car.position
+		_horn.play()
 	# Two cars turning across each other could wait forever; after a while one creeps through.
 	route.stuck = route.stuck + delta if blocked and car.speed < 0.3 else 0.0
-	if route.stuck > 8.0 and gap > 4.0:
+	if route.stuck > 8.0 and gap > 0.5 and not ahead[1]:
 		target = 2.0
 	var speed := move_toward(car.speed, target, (8.0 if target < car.speed else 3.0) * delta)
 	var step := speed * delta

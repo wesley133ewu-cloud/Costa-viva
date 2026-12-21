@@ -25,7 +25,7 @@ func setup(appearance: String) -> void:
 			mesh.set_surface_override_material(i, _material(folder, source))
 	var gender := appearance.substr(0, 1)
 	if not _libraries.has(gender):
-		_libraries[gender] = _load_library(gender)
+		_libraries[gender] = _load_library(gender, model)
 	var library: AnimationLibrary = _libraries[gender][0]
 	clip_speed.merge(_libraries[gender][1], true)
 	model.add_child(player)
@@ -53,10 +53,11 @@ static func _material(folder: String, source: String) -> StandardMaterial3D:
 
 
 ## Copies the clips onto one library, keeping bone rotations and the hip height only.
-static func _load_library(gender: String) -> Array:
+static func _load_library(gender: String, model: Node) -> Array:
+	var skeleton: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
 	var library := AnimationLibrary.new()
 	var speeds := {}
-	for clip in ["idle", "walk", "run"]:
+	for clip in ["idle", "walk", "run", "talk", "sit", "phone"]:
 		var path := "res://assets/anim/%s_%s.fbx" % [gender, clip]
 		if not ResourceLoader.exists(path):
 			continue
@@ -67,11 +68,14 @@ static func _load_library(gender: String) -> Array:
 		for t in range(animation.get_track_count() - 1, -1, -1):
 			var bone := str(animation.track_get_path(t)).get_slice(":", 1)
 			var type := animation.track_get_type(t)
-			if type == Animation.TYPE_POSITION_3D and bone == "Bip01":
+			# Helper nodes and bones the character does not have.
+			if skeleton.find_bone(bone) < 0:
+				animation.remove_track(t)
+			elif type == Animation.TYPE_POSITION_3D and bone == "Bip01":
 				var count := animation.track_get_key_count(t)
 				var first: Vector3 = animation.track_get_key_value(t, 0)
 				var last: Vector3 = animation.track_get_key_value(t, count - 1)
-				if clip != "idle":
+				if clip == "walk" or clip == "run":
 					speeds[clip] = Vector2(last.x - first.x, last.z - first.z).length() / animation.length
 				# Play in place: the body moves the character, not the clip.
 				for k in count:
@@ -91,7 +95,8 @@ func play(clip: String, rate: float, blend := 0.25) -> void:
 	player.speed_scale = rate
 
 
-func animate(speed: float, grounded: bool) -> void:
+## `action` is the clip used while standing still.
+func animate(speed: float, grounded: bool, action := "idle") -> void:
 	if not grounded:
 		# No jump clip in the set: hold a stride pose while airborne.
 		if _current != "jump":
@@ -101,7 +106,7 @@ func animate(speed: float, grounded: bool) -> void:
 			player.seek(player.get_animation(clip).length * 0.2, false)
 		player.speed_scale = 0.06
 	elif speed < 0.25:
-		play("idle", 1.0)
+		play(action if player.has_animation(action) else "idle", 1.0, 0.4)
 	elif speed < 2.7 or not player.has_animation("run"):
 		play("walk", clampf(speed / clip_speed.walk, 0.6, 1.9))
 	else:

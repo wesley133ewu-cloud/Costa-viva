@@ -154,3 +154,56 @@ wav("step", lowpass(rng.standard_normal(len(x)), 900) * np.exp(-x * 45), 0.7)
 x = t(0.7)
 wav("door", np.sin(2 * np.pi * (180 * x + 60 * x * x)) * np.exp(-x * 9) * (x < 0.3) +
     lowpass(rng.standard_normal(len(x)), 700) * np.exp(-((x - 0.42) * 30) ** 2) * 3)
+
+# Boot splash and loading art, drawn here so the game opens with its own identity.
+from PIL import ImageFilter, ImageFont
+
+W, H = 1280, 720
+sky = np.zeros((H, W, 3))
+for y in range(H):
+    stops = [(0, (14, 22, 52)), (250, (74, 52, 110)), (400, (226, 100, 96)), (500, (255, 178, 92))]
+    sky[y] = [np.interp(y, [s[0] for s in stops], [s[1][c] for s in stops]) for c in range(3)]
+art = Image.fromarray(sky.astype(np.uint8))
+d = ImageDraw.Draw(art)
+d.ellipse([560, 370, 720, 530], fill=(255, 214, 140))
+r = np.random.default_rng(5)
+for layer, color in enumerate([(70, 44, 84), (26, 22, 46)]):
+    x = -20
+    while x < W:
+        bw, bh = int(r.integers(44, 104)), int(r.integers(60, 210) * (0.7 + 0.3 * layer))
+        base = 505 + layer * 10
+        d.rectangle([x, base - bh, x + bw, base], fill=color)
+        for wy in range(base - bh + 12, base - 12, 20):
+            for wx in range(x + 9, x + bw - 9, 16):
+                if r.random() < 0.22 * layer:
+                    d.rectangle([wx, wy, wx + 6, wy + 9], fill=(255, 208, 126))
+        x += bw + int(r.integers(2, 14))
+d.rectangle([0, 515, W, H], fill=(16, 40, 70))
+for i in range(260):
+    y = int(r.integers(520, H))
+    cx = 640 + int(r.normal(0, 40 + (y - 515)))
+    d.line([cx - 14, y, cx + 14, y], fill=(255, 176, 100) if abs(cx - 640) < 130 else (60, 110, 150), width=2)
+for px, lean in [(96, 30), (176, -14), (1150, -34)]:
+    top = (px + lean, 270)
+    d.line([(px, 600), (px + lean // 3, 430), top], fill=(10, 12, 24), width=14, joint="curve")
+    for a in range(0, 360, 45):
+        ex, ey = np.cos(np.radians(a)) * 100, np.sin(np.radians(a)) * 34
+        d.line([top, (top[0] + ex * 0.5, top[1] + ey * 0.5 - 22), (top[0] + ex, top[1] + ey + 20)], fill=(10, 12, 24), width=9, joint="curve")
+font = lambda size: ImageFont.truetype("/usr/share/fonts/truetype/google-fonts/Poppins-Bold.ttf", size)
+glow = Image.new("RGBA", (W, H))
+ImageDraw.Draw(glow).text((640, 150), "COSTA VIVA", font=font(126), anchor="mm", fill=(255, 130, 90, 255))
+art.paste(glow.filter(ImageFilter.GaussianBlur(14)), (0, 0), glow.filter(ImageFilter.GaussianBlur(14)))
+d = ImageDraw.Draw(art)
+d.text((640, 150), "COSTA VIVA", font=font(126), anchor="mm", fill=(255, 248, 236))
+d.text((640, 238), "M U N D O   A B E R T O", font=font(30), anchor="mm", fill=(255, 205, 150))
+art.save(f"{OUT}/textures/splash.png")
+
+t2 = np.arange(int(0.45 * SR)) / SR
+wav("horn", (np.sign(np.sin(2 * np.pi * 415 * t2)) + np.sign(np.sin(2 * np.pi * 330 * t2))) * np.minimum(1, (0.45 - t2) * 25), 0.35)
+wav("cash", np.sin(2 * np.pi * 1320 * t2) * np.exp(-t2 * 12) + np.sin(2 * np.pi * 1760 * t2) * (t2 > 0.1) * np.exp(-(t2 - 0.1) * 9), 0.6)
+
+# Cloud layer for the sky (equirectangular, tileable horizontally).
+c = np.clip((fbm(512, 6, 6) - 0.52) * 3.2, 0, 1)[:, :]
+rows = np.linspace(0, 1, 256)
+c = c[::2, :] * np.clip(1 - np.abs(rows - 0.28) * 3.2, 0, 1)[:, None]
+Image.fromarray((np.dstack([np.ones_like(c), np.ones_like(c), np.ones_like(c), c * 0.85]) * 255).astype(np.uint8), "RGBA").resize((1024, 512)).save(f"{OUT}/textures/clouds.png")

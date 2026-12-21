@@ -6,7 +6,7 @@ static func apply(main) -> void:
 	var config = main.config
 	var p: Dictionary = config.preset()
 	var viewport: Viewport = main.get_viewport()
-	viewport.scaling_3d_scale = p.scale
+	main.frame_rate.reset(p.scale)
 	viewport.msaa_3d = Viewport.MSAA_2X if p.msaa else Viewport.MSAA_DISABLED
 	main.day_night.sun.shadow_enabled = p.shadow > 0.0
 	main.day_night.sun.directional_shadow_max_distance = maxf(p.shadow, 1.0)

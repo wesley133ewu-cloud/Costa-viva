@@ -18,6 +18,7 @@ var volume := 0.8
 var distance := 1.0
 var time_mode := 0
 var character := 0
+var money := 0
 
 
 func preset() -> Dictionary:
@@ -33,13 +34,14 @@ func load_file() -> void:
 	volume = clampf(float(file.get_value("s", "volume", volume)), 0.0, 1.0)
 	distance = clampf(float(file.get_value("s", "distance", distance)), 0.6, 1.5)
 	time_mode = clampi(int(file.get_value("s", "time_mode", time_mode)), 0, HOURS.size() - 1)
+	money = maxi(0, int(file.get_value("s", "money", money)))
 	character = clampi(int(file.get_value("s", "character", character)), 0, CHARACTERS.size() - 1)
 
 
 func set_value(key: String, value: Variant) -> void:
 	set(key, value)
 	var file := ConfigFile.new()
-	for k in ["quality", "sensitivity", "volume", "distance", "time_mode", "character"]:
+	for k in ["quality", "sensitivity", "volume", "distance", "time_mode", "character", "money"]:
 		file.set_value("s", k, get(k))
 	file.save(PATH)
 	changed.emit()

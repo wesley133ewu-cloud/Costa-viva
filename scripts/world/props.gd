@@ -2,7 +2,6 @@ extends RefCounted
 ## Street furniture, road markings, special blocks and planting.
 
 const Buildings := preload("res://scripts/world/buildings.gd")
-const CarMesh := preload("res://scripts/traffic/car_mesh.gd")
 
 const CURB := 0.12
 const DARK := Color(0.13, 0.14, 0.16)
@@ -84,6 +83,13 @@ func street(center: Vector3, cell: Vector2i) -> void:
 		elif out == Vector3.BACK:
 			_bench(at.call(-1.0, 1.3), out)
 		_signal(at.call(17.4, 0.45), along)
+		# Shopping streets get carts and café tables.
+		if cell.y == 2 or cell.y == 3:
+			if out == Vector3.FORWARD and cell.x % 2 == 0:
+				_cart(at.call(0.0, 3.0), out, along)
+			elif out == Vector3.BACK:
+				for a in [-3.5, 3.5]:
+					_table(at.call(a, 3.0))
 
 
 func _lamp(base: Vector3, out: Vector3) -> void:
@@ -132,6 +138,7 @@ func _bench(at: Vector3, out: Vector3) -> void:
 	for a in [-0.8, 0.8]:
 		detail.box(mats.metal, at + along * a + Vector3(0, 0.22, 0), along * 0.07 + out.abs() * 0.5 + Vector3(0, 0.44, 0), DARK)
 	city.collider(along * 1.9 + out.abs() * 0.6 + Vector3(0, 0.9, 0), at + Vector3(0, 0.45, 0))
+	city.seats.append([Vector3(at.x, CURB, at.z) + out * 0.12, out])
 
 
 func _bus_stop(at: Vector3, out: Vector3, along: Vector3) -> void:
@@ -142,6 +149,32 @@ func _bus_stop(at: Vector3, out: Vector3, along: Vector3) -> void:
 	detail.box(mats.gloss, at - out * 0.5 + Vector3(0, 0.5, 0), along.abs() * 2.4 + out.abs() * 0.35 + Vector3(0, 0.08, 0), Color(0.6, 0.62, 0.65))
 	city.collider(along.abs() * 3.6 + out.abs() * 0.15 + Vector3(0, 2.5, 0), at - out * 0.72 + Vector3(0, 1.25, 0))
 	city.bus_stops.append([at + out * 0.3, out])
+
+
+func _cart(at: Vector3, out: Vector3, along: Vector3) -> void:
+	var cloth: Color = [Color("d93a2b"), Color("1d8a6e"), Color("e8a317")][rng.randi() % 3]
+	detail.box(mats.gloss, at + Vector3(0, 0.75, 0), along.abs() * 1.5 + out.abs() * 0.7 + Vector3(0, 0.6, 0), cloth)
+	for a in [-0.55, 0.55]:
+		detail.tube(mats.plain, at + along * a - out * 0.4 + Vector3(0, 0.3, 0), at + along * a + out * 0.4 + Vector3(0, 0.3, 0), 0.3, 0.3, DARK, 10, true)
+		detail.tube(mats.metal, at + along * a + Vector3(0, 1.0, 0), at + along * a + Vector3(0, 2.1, 0), 0.025, 0.025, WHITE, 5)
+	for i in 6:
+		detail.box(mats.plain, at + along * (i * 0.32 - 0.8) + Vector3(0, 2.14, 0), along.abs() * 0.32 + out.abs() * 1.1 + Vector3(0, 0.07, 0), cloth if i % 2 == 0 else WHITE)
+	for i in 5:
+		detail.tube(mats.gloss, at + along * (i * 0.25 - 0.5) + Vector3(0, 1.05, 0), at + along * (i * 0.25 - 0.5) + Vector3(0, 1.25, 0), 0.07, 0.05, Color(0.95, 0.6, 0.1), 6, true)
+	city.collider(along.abs() * 1.5 + out.abs() * 0.7 + Vector3(0, 1.1, 0), at + Vector3(0, 0.55, 0))
+	city.vendor_spots.append([at - out * 0.75, out])
+
+
+func _table(at: Vector3) -> void:
+	var cloth: Color = [Color("e0483a"), Color("2d7fc1"), Color("f2b01e"), Color("2f8f5b")][rng.randi() % 4]
+	detail.tube(mats.metal, at, at + Vector3(0, 2.2, 0), 0.03, 0.03, WHITE, 5)
+	detail.tube(mats.plain, at + Vector3(0, 0.72, 0), at + Vector3(0, 0.76, 0), 0.45, 0.45, WHITE, 10, true)
+	detail.tube(mats.plain, at + Vector3(0, 2.05, 0), at + Vector3(0, 2.45, 0), 1.1, 0.03, cloth, 10, true)
+	for a in [-0.7, 0.7]:
+		detail.box(mats.plain, at + Vector3(a, 0.45, 0), Vector3(0.4, 0.06, 0.4), cloth.darkened(0.2))
+		detail.box(mats.plain, at + Vector3(a * 1.27, 0.7, 0), Vector3(0.06, 0.55, 0.4), cloth.darkened(0.2))
+		detail.tube(mats.metal, at + Vector3(a, 0, 0), at + Vector3(a, 0.45, 0), 0.03, 0.03, DARK, 4)
+	city.collider(Vector3(1.9, 0.8, 0.9), at + Vector3(0, 0.4, 0))
 
 
 func road_paint(center: Vector3, cell: Vector2i) -> void:
@@ -229,12 +262,7 @@ func parking_lot(center: Vector3) -> void:
 			var x := -13.0 + n * 2.9
 			core.box(mats.plain, center + Vector3(x - 1.45, CURB + 0.03, z), Vector3(0.1, 0.004, 5), WHITE)
 			if n < 9 and rng.randf() < 0.65:
-				var car := CarMesh.parked(mats, rng.randi() % 5, rng.randi() % 8)
-				car.position = center + Vector3(x, CURB + 0.02, z)
-				car.rotation.y = 0.0 if z > 0 else PI
-				car.set_meta("lod", "detail")
-				chunk.add_child(car)
-				city.collider(Vector3(2.0, 1.6, 4.4), car.position + Vector3(0, 0.8, 0))
+				city.parking_spots.append([center + Vector3(x, CURB, z), 0.0 if z > 0 else PI, rng.randi() % 5, rng.randi() % 8])
 	for x in [-14.0, 0.0, 14.0]:
 		_lamp(center + Vector3(x, CURB, 0), Vector3.BACK)
 		plant("ipe", center + Vector3(x + 3, CURB, 0))

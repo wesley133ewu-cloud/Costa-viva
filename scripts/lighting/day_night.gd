@@ -21,6 +21,7 @@ func _ready() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.shadow_blur = 1.5
 	add_child(sun)
+	_sky.sky_cover = load("res://assets/textures/clouds.png")
 	var sky := Sky.new()
 	sky.sky_material = _sky
 	sky.radiance_size = Sky.RADIANCE_SIZE_64
@@ -62,6 +63,7 @@ func apply() -> void:
 	var top := Color(0.2, 0.43, 0.8).lerp(Color(0.22, 0.25, 0.5), dusk).lerp(Color(0.015, 0.025, 0.07), night)
 	var horizon := Color(0.68, 0.8, 0.92).lerp(Color(1.0, 0.55, 0.32), dusk).lerp(Color(0.07, 0.09, 0.17), night)
 	_sky.sky_top_color = top
+	_sky.sky_cover_modulate = Color(1, 1, 1).lerp(Color(1.0, 0.6, 0.45), dusk).lerp(Color(0.08, 0.1, 0.18), night)
 	_sky.sky_horizon_color = horizon
 	_sky.ground_horizon_color = horizon.darkened(0.15)
 	_sky.ground_bottom_color = Color(0.22, 0.2, 0.18).darkened(night * 0.8)

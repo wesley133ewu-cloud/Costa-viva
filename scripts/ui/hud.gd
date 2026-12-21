@@ -5,6 +5,7 @@ const City := preload("res://scripts/world/city.gd")
 
 var player: Node3D
 var day_night
+var missions
 var _label := Label.new()
 var _timer := 0.0
 
@@ -27,4 +28,5 @@ func _process(delta: float) -> void:
 		return
 	_timer = 0.25
 	var hour: float = day_night.hour
-	_label.text = "%s\n%02d:%02d   %d FPS" % [City.district_name(player.position.z), int(hour), int(fmod(hour, 1.0) * 60.0), Engine.get_frames_per_second()]
+	_label.text = "%s\n%02d:%02d   %d FPS\nR$ %d\nEntrega: %d m" % [City.district_name(player.position.z), int(hour), int(fmod(hour, 1.0) * 60.0),
+		Engine.get_frames_per_second(), missions.config.money, int(missions.distance())]

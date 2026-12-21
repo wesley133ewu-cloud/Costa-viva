@@ -29,6 +29,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          timeout 600 xvfb-run -a -s "-screen 0 1280x720x24" godot --rendering-driver opengl3 --audio-driver Dummy --resolution 1280x720 -s test/shots.gd 2>&1 | grep -v "^ *at:" | head -60
+          timeout 600 xvfb-run -a -s "-screen 0 1280x720x24" godot --rendering-driver opengl3 --audio-driver Dummy --resolution 1280x720 -s test/shots.gd > shots.log 2>&1 || true
+          grep -E "draw_calls|SCRIPT ERROR|SHADER ERROR|WARNING" shots.log | sort | uniq -c | head -60 || true
           cd /tmp/shots && git init -q -b shots && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm shots
           git push -q -f https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} shots

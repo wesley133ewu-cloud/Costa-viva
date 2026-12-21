@@ -26,6 +26,9 @@ var solids := StaticBody3D.new()
 var doors: Array[Vector3] = []
 var lamps: Array[Vector3] = []
 var bus_stops: Array = []  # [position, facing]
+var seats: Array = []  # [position, facing]
+var vendor_spots: Array = []  # [position, facing]
+var parking_spots: Array = []  # [position, angle, type, color]
 var bird_spots: Array[Vector3] = []
 var crowd_spots: Array[Vector3] = []
 var building_rects: Array[Rect2] = []
@@ -150,7 +153,7 @@ func _build_next() -> void:
 	elif cell == PARKING:
 		_props.parking_lot(center)
 	else:
-		_build_lots(center, cell.y, rng)
+		_build_lots(center, cell.y, rng, chunk)
 	_props.road_paint(center, cell)
 
 	core.commit(chunk)
@@ -162,7 +165,7 @@ func _build_next() -> void:
 	_chunks.append(chunk)
 
 
-func _build_lots(center: Vector3, row: int, rng: RandomNumberGenerator) -> void:
+func _build_lots(center: Vector3, row: int, rng: RandomNumberGenerator, chunk: Node3D) -> void:
 	var district := 0 if row <= 1 else (1 if row <= 3 else 2)
 	for dx in [-7.3, 7.3]:
 		for dz in [-7.3, 7.3]:
@@ -170,7 +173,13 @@ func _build_lots(center: Vector3, row: int, rng: RandomNumberGenerator) -> void:
 			var street: Array = [Vector3(signf(dx), 0, 0), Vector3(0, 0, signf(dz))]
 			var w := rng.randf_range(11.5, 14.0)
 			var d := rng.randf_range(11.5, 14.0)
-			_buildings.build(base, w, d, district, street)
+			var size := _buildings.build(base, w, d, district, street)
+			var occluder := OccluderInstance3D.new()
+			var box := BoxOccluder3D.new()
+			box.size = size
+			occluder.occluder = box
+			occluder.position = base + Vector3(0, size.y / 2, 0)
+			chunk.add_child(occluder)
 			if district == 2:
 				w -= 2.0
 				d -= 2.0

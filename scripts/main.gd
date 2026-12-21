@@ -14,6 +14,11 @@ const Audio := preload("res://scripts/audio/audio.gd")
 const TouchControls := preload("res://scripts/ui/touch_controls.gd")
 const SettingsMenu := preload("res://scripts/ui/settings_menu.gd")
 const Hud := preload("res://scripts/ui/hud.gd")
+const Minimap := preload("res://scripts/ui/minimap.gd")
+const Missions := preload("res://scripts/gameplay/missions.gd")
+const Vehicles := preload("res://scripts/gameplay/vehicles.gd")
+const Life := preload("res://scripts/world/life.gd")
+const FrameRate := preload("res://scripts/core/frame_rate.gd")
 
 var config := Config.new()
 var materials: Materials
@@ -26,6 +31,9 @@ var traffic: Traffic
 var audio: Audio
 var controls: TouchControls
 var menu: SettingsMenu
+var missions: Missions
+var vehicles: Vehicles
+var frame_rate: FrameRate
 
 
 func _ready() -> void:
@@ -69,7 +77,28 @@ func _ready() -> void:
 	pedestrians.city = city
 	pedestrians.traffic = traffic
 	pedestrians.player = player
+	pedestrians.camera = camera_rig.camera
 	add_child(pedestrians)
+
+	vehicles = Vehicles.new()
+	vehicles.city = city
+	vehicles.traffic = traffic
+	vehicles.player = player
+	vehicles.controls = controls
+	add_child(vehicles)
+
+	missions = Missions.new()
+	missions.city = city
+	missions.player = player
+	missions.config = config
+	add_child(missions)
+
+	var life := Life.new()
+	life.mats = materials
+	add_child(life)
+
+	frame_rate = FrameRate.new()
+	add_child(frame_rate)
 
 	audio = Audio.new()
 	audio.player = player
@@ -80,7 +109,16 @@ func _ready() -> void:
 	var hud := Hud.new()
 	hud.player = player
 	hud.day_night = day_night
+	hud.missions = missions
 	layer.add_child(hud)
+
+	var minimap := Minimap.new()
+	minimap.player = player
+	minimap.camera_rig = camera_rig
+	minimap.traffic = traffic
+	minimap.missions = missions
+	minimap.margin = controls.margin
+	layer.add_child(minimap)
 
 	menu = SettingsMenu.new()
 	menu.config = config

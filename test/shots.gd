@@ -1,6 +1,8 @@
 extends SceneTree
 ## Renders reference screenshots and prints render statistics.
 
+const City := preload("res://scripts/world/city.gd")
+
 var main: Node
 
 
@@ -10,6 +12,12 @@ func _initialize() -> void:
 
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute("/tmp/shots")
+	var loading: Node = load("res://scenes/loading.tscn").instantiate()
+	root.add_child(loading)
+	await _frames(3)
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_jpg("/tmp/shots/0_carregamento.jpg", 0.85)
+	loading.free()
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await _frames(40)
@@ -21,10 +29,27 @@ func _run() -> void:
 	await _shot("5_orla", Vector3(-10, 0.2, 131), -1.2, -0.1, 2)
 	await _shot("6_noite", Vector3(16.2, 0.2, 40), 0.15, -0.08, 3)
 	await _shot("7_estacionamento", Vector3(48, 0.2, -33), 0.1, -0.3, 1)
+	var bench: Array = main.city.seats[0]
+	for s in main.city.seats:
+		if s[0].distance_to(Vector3(-48, 0, 0)) < 20.0:
+			bench = s
+	main.pedestrians.set_count(3)
+	var person: Dictionary = main.pedestrians.people[0]
+	person.node.position = bench[0]
+	main.pedestrians._face(person.node, bench[1], 1.0)
+	person.merge({"state": main.pedestrians.SIT, "action": "sit", "timer": 999.0}, true)
+	var facing: Vector3 = bench[1]
+	await _shot("10_banco", bench[0] + facing * 2.2 + Vector3(1.4, 0, 0), atan2(facing.x, facing.z) + 0.5, -0.2, 1)
 	main.config.set_value("quality", 1)
 	await _shot("8_media", Vector3(16.2, 0.2, 40), 0.15, -0.12, 1)
 	main.controls.menu_requested.emit()
 	await _shot("9_menu", Vector3(16.2, 0.2, 40), 0.15, -0.12, 1)
+	main.menu.hide()
+	main.controls.enabled = true
+	main.player.position = City.SPAWN + Vector3(1.6, 0, -5.0)
+	await _frames(10)
+	main.vehicles.toggle()
+	await _shot("11_dirigindo", main.player.position, 0.0, -0.2, 1)
 	quit()
 
 

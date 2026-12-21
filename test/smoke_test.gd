@@ -10,6 +10,18 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	var loading: Node = load("res://scenes/loading.tscn").instantiate()
+	root.add_child(loading)
+	for i in 600:
+		await process_frame
+		if loading.game and loading.game.controls.enabled:
+			break
+	_check(loading.game != null and loading.game.controls.enabled, "loading screen hands over to the game")
+	loading.free()
+	var scaler = load("res://scripts/core/frame_rate.gd")
+	_check(scaler.next_scale(0.75, 30.0, 0.75) < 0.75, "low FPS lowers resolution")
+	_check(scaler.next_scale(0.45, 10.0, 0.75) >= 0.45, "resolution has a floor")
+	_check(scaler.next_scale(0.75, 60.0, 0.75) <= 0.75, "resolution respects the preset ceiling")
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await _frames(90)
@@ -90,6 +102,28 @@ func _run() -> void:
 	var stopped: int = main.traffic.cars.filter(func(c): return c.speed < 0.5).size()
 	_check(turning == 0 and stopped >= main.traffic.cars.size() - 1, "cars stop at red lights (%d stopped, %d turning)" % [stopped, turning])
 	main.traffic.forced_red = false
+
+	_check(main.traffic.idle.size() > 3, "parked cars exist (%d)" % main.traffic.idle.size())
+	main.player.position = City.SPAWN + Vector3(1.6, 0, -5.0)
+	await _frames(20)
+	_check(main.controls.action == "ENTRAR", "enter button appears next to a car")
+	main.vehicles.toggle()
+	_check(main.player.vehicle != null and main.controls.driving, "player enters the car")
+	var car_at: Vector3 = main.player.position
+	main.controls._stick = Vector2(0, -1)
+	await _frames(90)
+	_check(main.player.position.distance_to(car_at) > 4.0, "car drives (%.1f m)" % main.player.position.distance_to(car_at))
+	main.controls._stick = Vector2.ZERO
+	await _frames(240)
+	main.vehicles.toggle()
+	await _frames(30)
+	_check(main.player.vehicle == null and main.player.is_on_floor(), "player leaves the car")
+
+	var money: int = main.config.money
+	_check(main.missions.target != Vector3.ZERO, "a delivery is active")
+	main.player.position = main.missions.target + Vector3(0, 0.3, 0)
+	await _frames(5)
+	_check(main.config.money > money, "delivery pays (R$ %d)" % main.config.money)
 
 	for q in 3:
 		main.config.set_value("quality", q)

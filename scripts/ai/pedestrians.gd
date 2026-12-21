@@ -10,11 +10,12 @@ const MODELS: Array[String] = ["m2", "f1", "m3", "f2", "m1"]
 const WALK_RADIUS := 16.2  # from the block centre: clear of buildings and lamp posts
 const ANIMATE_DISTANCE := 45.0
 
-enum {WALK, PAUSE, WAIT, ENTER, REACT}
+enum {WALK, PAUSE, WAIT, ENTER, REACT, SIT}
 
 var city
 var traffic
 var player: Node3D
+var camera: Camera3D
 var people: Array[Dictionary] = []
 var _graph := {}  # Vector3 -> Array[Vector3]
 var _rng := RandomNumberGenerator.new()
@@ -77,34 +78,65 @@ func _respawn(person: Dictionary, minimum: float) -> void:
 	node.visible = true
 	# Keep to the sidewalk while crossing crosswalks: spawn only on block edges.
 	node.position = start.lerp(next, _rng.randf()) if start.distance_to(next) > 20.0 else start
+	person.action = "idle"
 	var roll := _rng.randf()
-	if roll < 0.25:
-		# Bus stop queue or a chat on the corner.
-		var stops: Array = city.bus_stops.filter(func(s: Array) -> bool: return s[0].distance_to(origin) < 60.0)
-		if roll < 0.13 and not stops.is_empty():
-			var stop: Array = stops[_rng.randi() % stops.size()]
-			var along: Vector3 = stop[1].cross(Vector3.UP)
-			node.position = stop[0] + along * _rng.randf_range(-1.4, 1.4)
-			_face(node, stop[1], 1.0)
-			person.state = WAIT
-			person.timer = _rng.randf_range(20.0, 60.0)
-		else:
-			_start_chat(person)
+	if roll < 0.14:
+		_take_spot(person, city.seats, SIT, "sit")
+	elif roll < 0.24:
+		_take_spot(person, city.bus_stops, WAIT, "phone")
+	elif roll < 0.30:
+		_take_spot(person, city.vendor_spots, WAIT, "talk")
+	elif roll < 0.46:
+		_start_chat(person)
+	_attach(person)
+
+
+## Spots are [position, facing]; each holds one person.
+func _take_spot(person: Dictionary, spots: Array, state: int, action: String) -> void:
+	var free := spots.filter(func(s: Array) -> bool:
+		return s[0].distance_to(player.position) < 60.0 and people.all(func(p: Dictionary) -> bool:
+			return p == person or p.node.position.distance_to(s[0]) > 0.7))
+	if free.is_empty():
+		return
+	var spot: Array = free[_rng.randi() % free.size()]
+	person.node.position = spot[0]
+	_face(person.node, spot[1], 1.0)
+	person.state = state
+	person.action = action
+	person.timer = _rng.randf_range(30.0, 90.0)
+
+
+## Re-links a person to the nearest sidewalk leg, so walking away never cuts through a block.
+func _attach(person: Dictionary) -> void:
+	var at: Vector3 = person.node.position
+	var best := INF
+	for a: Vector3 in _graph:
+		if a.distance_squared_to(at) > 1600.0:
+			continue
+		for b: Vector3 in _graph[a]:
+			var d := Geometry3D.get_closest_point_to_segment(at, a, b).distance_to(at)
+			if d < best:
+				best = d
+				person.from = a
+				person.to = b
 
 
 func _start_chat(person: Dictionary) -> void:
 	for other in people:
-		if other != person and other.get("state") == WALK and other.node.position.distance_to(person.node.position) < 60.0:
+		if other != person and other.get("state") == WALK and other.node.position.distance_to(player.position) > 25.0:
 			var node: Node3D = person.node
-			other.node.position = node.position + Vector3(0.45, 0, 0.45)
-			node.position -= Vector3(0.45, 0, 0.45)
+			var corner: Vector3 = person.from
+			node.position = corner + Vector3(-0.45, 0, -0.45)
+			other.node.position = corner + Vector3(0.45, 0, 0.45)
 			var toward: Vector3 = (other.node.position - node.position).normalized()
 			_face(node, toward, 1.0)
 			_face(other.node, -toward, 1.0)
-			var duration := _rng.randf_range(12.0, 30.0)
+			var duration := _rng.randf_range(15.0, 40.0)
 			for one in [person, other]:
 				one.state = WAIT
+				one.action = "talk"
 				one.timer = duration
+			_attach(other)
 			return
 
 
@@ -133,9 +165,10 @@ func _update(person: Dictionary, delta: float) -> void:
 	if distance > 75.0:
 		_respawn(person, 30.0)
 		return
-	node.player.active = distance < ANIMATE_DISTANCE
+	# Only animate what the camera can actually see.
+	node.player.active = distance < 6.0 or distance < ANIMATE_DISTANCE and camera.is_position_in_frustum(node.position + Vector3.UP)
 	person.timer -= delta
-	if distance < 1.3 and person.state != REACT:
+	if distance < 1.3 and person.state != REACT and person.state != SIT:
 		person.resume = person.state if person.state != PAUSE else WALK
 		person.state = REACT
 		person.timer = 1.2
@@ -150,9 +183,11 @@ func _update(person: Dictionary, delta: float) -> void:
 				node.position += away.normalized() * delta
 			if person.timer <= 0.0 and distance >= 1.3:
 				person.state = person.resume
-		PAUSE, WAIT:
+		PAUSE, WAIT, SIT:
 			if person.timer <= 0.0:
 				person.state = WALK
+				person.action = "idle"
+				_attach(person)
 		ENTER:
 			var offset: Vector3 = person.door - node.position
 			offset.y = 0
@@ -182,14 +217,15 @@ func _update(person: Dictionary, delta: float) -> void:
 				_face(node, direction, delta * 8.0)
 				if _rng.randf() < delta * 0.02:
 					person.state = PAUSE
+					person.action = "phone" if _rng.randf() < 0.5 else "idle"
 					person.timer = _rng.randf_range(2.0, 7.0)
 				elif _rng.randf() < delta * 0.25:
 					_try_door(person)
 	var on_road := fposmod(node.position.x, City.PITCH) < 6.0 or fposmod(node.position.x, City.PITCH) > City.PITCH - 6.0 \
 		or fposmod(node.position.z, City.PITCH) < 6.0 or fposmod(node.position.z, City.PITCH) > City.PITCH - 6.0
-	node.position.y = 0.0 if on_road else City.CURB
+	node.position.y = 0.0 if on_road and person.state != SIT else City.CURB
 	if node.player.active:
-		node.animate(moving, true)
+		node.animate(moving, true, person.action)
 
 
 func _next_leg(person: Dictionary) -> void:

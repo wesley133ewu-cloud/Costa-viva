@@ -46,14 +46,15 @@ func _slab(center: Vector3, w: float, d: float, y: float, height: float, color: 
 	core.box(mats.plain, center + Vector3(0, y + height / 2, 0), Vector3(w, height, d), color)
 
 
-func build(center: Vector3, w: float, d: float, district: int, street: Array) -> void:
+## Returns the size of a solid box inside the building, used to hide what is behind it.
+func build(center: Vector3, w: float, d: float, district: int, street: Array) -> Vector3:
 	match district:
-		0: _tower(center, w, d, street)
-		1: _midrise(center, w, d, street)
-		_: _house(center, w, d, street)
+		0: return _tower(center, w, d, street)
+		1: return _midrise(center, w, d, street)
+		_: return _house(center, w, d, street)
 
 
-func _tower(center: Vector3, w: float, d: float, street: Array) -> void:
+func _tower(center: Vector3, w: float, d: float, street: Array) -> Vector3:
 	var glass := rng.randf() < 0.55
 	var color: Color = ([Color("8fa9bd"), Color("6d8796"), Color("a7b4ba"), Color("54677c")] if glass
 		else [Color("d9d3c7"), Color("b7a99a"), Color("c7c9cc"), Color("a5897a")])[rng.randi() % 4]
@@ -82,9 +83,10 @@ func _tower(center: Vector3, w: float, d: float, street: Array) -> void:
 	if rng.randf() < 0.5:
 		core.tube(mats.metal, center + Vector3(2, height, 2), center + Vector3(2, height + 6, 2), 0.1, 0.03, DARK, 5)
 	_storefronts(center, w, d, street)
+	return Vector3(tw - 0.6, height, td - 0.6)
 
 
-func _midrise(center: Vector3, w: float, d: float, street: Array) -> void:
+func _midrise(center: Vector3, w: float, d: float, street: Array) -> Vector3:
 	var style: String = ["brick", "concrete", "brick", "metal", "concrete"][rng.randi() % 5]
 	var palette: Array = {
 		"brick": [Color("c4735a"), Color("b9906c"), Color("9d5848"), Color("d8c3ae")],
@@ -116,6 +118,7 @@ func _midrise(center: Vector3, w: float, d: float, street: Array) -> void:
 			detail.box(mats.plain, at + Vector3(0, FLOOR * rng.randi_range(1, floors - 1) + 0.5, 0), Vector3(0.7, 0.45, 0.4), TRIM)
 	_roof_gear(center, w, d, height + 0.2)
 	_storefronts(center, w, d, street)
+	return Vector3(w - 0.6, height, d - 0.6)
 
 
 func _balconies(side: Array, floors: int, color: Color) -> void:
@@ -186,7 +189,7 @@ func _sign(text: String, at: Vector3, normal: Vector3) -> void:
 	root.add_child(label)
 
 
-func _house(center: Vector3, w: float, d: float, street: Array) -> void:
+func _house(center: Vector3, w: float, d: float, street: Array) -> Vector3:
 	var style: String = ["wood", "concrete", "concrete", "brick"][rng.randi() % 4]
 	var color: Color = [Color("f2b8a0"), Color("9fd0cc"), Color("f4e1a6"), Color("efeae0"), Color("c99a70"), Color("b7c8ee")][rng.randi() % 6]
 	w -= 2.0
@@ -225,3 +228,4 @@ func _house(center: Vector3, w: float, d: float, street: Array) -> void:
 		core.box(mats.plain, mid + normal * 0.8 + Vector3(0, 2.85, 0), along.abs() * 3.2 + normal.abs() * 1.6 + Vector3(0, 0.12, 0), tile)
 		for x in [-1.45, 1.45]:
 			detail.tube(mats.plain, mid + normal * 1.45 + along * x, mid + normal * 1.45 + along * x + Vector3(0, 2.8, 0), 0.07, 0.07, TRIM, 6)
+	return Vector3(w - 0.6, height, d - 0.6)

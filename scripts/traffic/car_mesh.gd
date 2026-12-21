@@ -10,6 +10,7 @@ const TYPES := [
 	{"l": 4.6, "w": 1.98, "belt": 1.1, "roof": 1.85, "cab": [-0.95, -0.4, 1.85, 2.18]},  # SUV
 	{"l": 5.1, "w": 1.95, "belt": 1.08, "roof": 1.8, "cab": [-1.25, -0.7, 0.45, 0.6]},  # pickup
 	{"l": 4.8, "w": 1.98, "belt": 1.15, "roof": 2.15, "cab": [-1.9, -1.35, 2.2, 2.3]},  # van
+	{"l": 7.6, "w": 2.3, "belt": 1.3, "roof": 2.95, "cab": [-3.65, -3.5, 3.5, 3.65]},  # bus
 ]
 const COLORS := [Color("c9ced4"), Color("1c1f24"), Color("a3141c"), Color("14508c"), Color("e8e6df"), Color("d9a514"), Color("2c6b52"), Color("5d6166")]
 const TRIM := Color(0.06, 0.06, 0.07)
@@ -87,6 +88,11 @@ static func body(mats, type: int, color_index: int) -> ArrayMesh:
 	for i in 4:
 		geo.tube(mats.gloss, bf[i], tf[i], 0.045, 0.045, paint, 5)
 	var pillar: float = (t.cab[1] + t.cab[2]) / 2
+	if t.l > 6.0:
+		for i in range(1, 5):
+			var z: float = lerpf(t.cab[1], t.cab[2], i / 5.0)
+			for side in [-1.0, 1.0]:
+				geo.tube(mats.gloss, Vector3(side * lo, belt, z), Vector3(side * hi, roof, z), 0.06, 0.06, paint, 5)
 	for side in [-1.0, 1.0]:
 		geo.tube(mats.gloss, Vector3(side * lo, belt, pillar), Vector3(side * hi, roof, pillar), 0.05, 0.05, TRIM, 5)
 		# Door seams, handles, mirrors.
@@ -121,15 +127,3 @@ static func wheel(mats) -> ArrayMesh:
 			geo.box(mats.metal, Vector3(side * 0.15, 0, 0), Vector3(0.02, 0.42, 0.055), Color(0.8, 0.82, 0.85), Basis(Vector3.RIGHT, PI * i / 5.0))
 	_cache["wheel"] = geo.mesh()
 	return _cache["wheel"]
-
-
-static func parked(mats, type: int, color_index: int) -> MeshInstance3D:
-	var car := MeshInstance3D.new()
-	car.mesh = body(mats, type, color_index)
-	for at in wheel_positions(type):
-		var node := MeshInstance3D.new()
-		node.mesh = wheel(mats)
-		node.position = at
-		node.visibility_range_end = 60.0
-		car.add_child(node)
-	return car

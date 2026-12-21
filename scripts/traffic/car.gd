@@ -11,6 +11,7 @@ var _body := MeshInstance3D.new()
 var _brakes := Node3D.new()
 var engine := AudioStreamPlayer3D.new()
 var driver_door := Marker3D.new()
+var solid := AnimatableBody3D.new()
 var _spin := 0.0
 
 
@@ -34,8 +35,8 @@ func setup(mats, car_type: int, color_index: int) -> void:
 		light.mesh = lens
 		light.position = Vector3(side * (info.w / 2 - 0.26), 0.68, info.l / 2 + 0.045)
 		_brakes.add_child(light)
+	_brakes.visible = false
 	add_child(_brakes)
-	var solid := AnimatableBody3D.new()
 	solid.sync_to_physics = false
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(info.w, 1.4, info.l)
@@ -52,10 +53,14 @@ func setup(mats, car_type: int, color_index: int) -> void:
 	add_child(engine)
 
 
+func length() -> float:
+	return CarMesh.TYPES[type].l
+
+
 func advance(new_speed: float, steer: float, delta: float) -> void:
-	_brakes.visible = new_speed < speed - 0.5 * delta or new_speed < 0.2
+	_brakes.visible = absf(new_speed) < absf(speed) - 0.5 * delta or absf(new_speed) < 0.2
 	speed = new_speed
 	_spin = fmod(_spin - speed * delta / 0.36, TAU)
 	for i in 4:
 		_wheels[i].rotation = Vector3(_spin, steer if i < 2 else 0.0, 0.0)
-	engine.pitch_scale = 0.8 + speed * 0.09
+	engine.pitch_scale = 0.8 + absf(speed) * 0.09

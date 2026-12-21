@@ -3,6 +3,7 @@ extends Control
 ## settings button. Keyboard (WASD, Shift, Space) also works for testing on a computer.
 
 signal menu_requested
+signal action_pressed
 
 const STICK_RADIUS := 105.0
 const DEADZONE := 0.12
@@ -10,6 +11,16 @@ const BUTTON_RADIUS := 68.0
 
 var enabled := true
 var margin := 0.0  # extra side inset for notches
+var driving := false:
+	set(value):
+		driving = value
+		queue_redraw()
+## Context button text, empty hides it.
+var action := "":
+	set(value):
+		if value != action:
+			action = value
+			queue_redraw()
 var _stick_finger := -1
 var _look_finger := -1
 var _jump_finger := -1
@@ -49,6 +60,10 @@ func consume_jump() -> bool:
 	return jump
 
 
+func is_braking() -> bool:
+	return driving and _jump_finger != -1
+
+
 func consume_look() -> Vector2:
 	var look := _look
 	_look = Vector2.ZERO
@@ -73,6 +88,10 @@ func _run_center() -> Vector2:
 	return size - Vector2(330 + margin, 110)
 
 
+func _action_center() -> Vector2:
+	return size - Vector2(170 + margin, 340)
+
+
 func _menu_center() -> Vector2:
 	return Vector2(size.x - 70 - margin, 64)
 
@@ -80,6 +99,8 @@ func _menu_center() -> Vector2:
 func _input(event: InputEvent) -> void:
 	if not enabled:
 		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E and action:
+		action_pressed.emit()
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			_press(event.index, event.position)
@@ -101,6 +122,8 @@ func _press(finger: int, at: Vector2) -> void:
 	if at.distance_to(_menu_center()) <= 48.0:
 		release_all()
 		menu_requested.emit()
+	elif action and at.distance_to(_action_center()) <= BUTTON_RADIUS * 1.15:
+		action_pressed.emit()
 	elif at.distance_to(_jump_center()) <= BUTTON_RADIUS * 1.15:
 		_jump = true
 		_jump_finger = finger
@@ -136,8 +159,11 @@ func _draw() -> void:
 	draw_circle(origin, STICK_RADIUS, Color(0, 0, 0, 0.22))
 	draw_arc(origin, STICK_RADIUS, 0, TAU, 64, Color(1, 1, 1, 0.55), 2.5, true)
 	draw_circle(origin + _stick * STICK_RADIUS, 44, Color(1, 1, 1, 0.7))
-	_draw_button(_jump_center(), "PULAR", _jump_finger != -1)
-	_draw_button(_run_center(), "CORRER", _run)
+	_draw_button(_jump_center(), "FREIO" if driving else "PULAR", _jump_finger != -1)
+	if not driving:
+		_draw_button(_run_center(), "CORRER", _run)
+	if action:
+		_draw_button(_action_center(), action, false)
 	draw_circle(_menu_center(), 34, Color(0, 0, 0, 0.4))
 	for i in 3:
 		var y := _menu_center().y - 10 + i * 10
