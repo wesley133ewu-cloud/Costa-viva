@@ -67,6 +67,7 @@ jobs:
           path: costa-viva.apk
 
       - name: Publish download link
+        continue-on-error: true
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
