@@ -9,6 +9,7 @@ func _initialize() -> void:
 
 
 const Settings := preload("res://scripts/game_settings.gd")
+const Hero := preload("res://scripts/hero_model.gd")
 const Save := preload("res://scripts/save_game.gd")
 
 
@@ -17,6 +18,9 @@ func _run() -> void:
 	Settings.path = "user://test_settings.cfg"
 	Save.folder = "user://test_saves"
 	DirAccess.remove_absolute(Settings.path)
+	Hero.folder = "user://test_models"
+	for old in Hero.choices().slice(2):
+		DirAccess.remove_absolute(Hero.folder + "/" + old)
 	for slot in Save.SLOTS:
 		DirAccess.remove_absolute(Save.slot_path(slot))
 	var main: Node = load("res://scenes/main.tscn").instantiate()
@@ -50,6 +54,7 @@ func _run() -> void:
 		"player climbs the curb")
 
 	await _test_menu(main)
+	await _test_character(main)
 	print("FAILED: %d" % _failures if _failures else "ALL OK")
 	quit(1 if _failures else 0)
 
@@ -101,6 +106,29 @@ func _test_menu(main: Node) -> void:
 	Settings.values.distance = 0
 	main.apply_settings()
 	_check(main.city.stream_distance == 150.0, "view distance applies")
+
+
+func _test_character(main: Node) -> void:
+	var menu = main.menu
+	var player = main.player
+	for id in ["", "classic"]:
+		var built := Hero.build(id)
+		for kind in ["idle", "walk", "run", "jump", "punch"]:
+			_check(built.get("clips", {}).has(kind), "model '%s' has %s" % [id, kind])
+		built.node.free()
+	menu.new_game(1)
+	await _frames(60)
+	main.controls._punch = true
+	await _frames(5)
+	_check(player.model_animation_player.current_animation == "Punch_Jab", "punch plays")
+	await _frames(90)
+	menu.pause()
+	menu.import_model("res://assets/characters/player_gta.glb")
+	_check(menu.main.player.model_id == "modelo_1.glb", "GLB is imported and used")
+	menu.import_model("res://project.godot")
+	_check(player.model_id == "modelo_1.glb" and Hero.choices().size() == 3, "invalid file is rejected")
+	player.set_model("missing.glb", false)
+	_check(player.model_id == "", "missing model falls back to the default")
 
 
 func _layout() -> void:

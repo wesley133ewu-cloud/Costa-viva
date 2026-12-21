@@ -13,6 +13,7 @@ var _stick := Vector2.ZERO
 var _look := Vector2.ZERO
 var _run := false
 var _jump := false
+var _punch := false
 
 
 func _ready() -> void:
@@ -36,11 +37,18 @@ func consume_jump() -> bool:
 	return jump
 
 
+func consume_punch() -> bool:
+	var punch := _punch or Input.is_action_just_pressed("punch")
+	_punch = false
+	return punch
+
+
 func set_active(active: bool) -> void:
 	visible = active
 	_release(_stick_finger)
 	_release(_look_finger)
 	_jump = false
+	_punch = false
 
 
 func consume_look() -> Vector2:
@@ -74,9 +82,15 @@ func _input(event: InputEvent) -> void:
 			_look += event.relative
 
 
+func _punch_center() -> Vector2:
+	return size - Vector2(150, 310)
+
+
 func _press(finger: int, at: Vector2) -> void:
 	if at.distance_to(_jump_center()) <= BUTTON_RADIUS:
 		_jump = true
+	elif at.distance_to(_punch_center()) <= BUTTON_RADIUS:
+		_punch = true
 	elif at.distance_to(_run_center()) <= BUTTON_RADIUS:
 		_run = not _run
 	elif at.x < size.x * 0.5 and _stick_finger == -1:
@@ -109,6 +123,7 @@ func _draw() -> void:
 	draw_arc(origin, STICK_RADIUS, 0, TAU, 64, Color(1, 1, 1, 0.5), 2.0, true)
 	draw_circle(origin + _stick * STICK_RADIUS, 40, Color(1, 1, 1, 0.65))
 	_draw_button(_jump_center(), Settings.t("PULAR"), false)
+	_draw_button(_punch_center(), Settings.t("SOCO"), false)
 	_draw_button(_run_center(), Settings.t("CORRER"), _run)
 
 

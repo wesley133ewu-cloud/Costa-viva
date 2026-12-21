@@ -4,11 +4,12 @@ extends RefCounted
 const ACTIONS := {
 	"move_forward": [KEY_W, "Frente"], "move_back": [KEY_S, "Trás"],
 	"move_left": [KEY_A, "Esquerda"], "move_right": [KEY_D, "Direita"],
-	"run": [KEY_SHIFT, "Correr"], "jump": [KEY_SPACE, "Pular"],
+	"run": [KEY_SHIFT, "Correr"], "jump": [KEY_SPACE, "Pular"], "punch": [KEY_F, "Soco"],
 }
 const CHOICES := {"quality": 3, "resolution": 3, "textures": 3, "distance": 3}
 const DEFAULTS := {"quality": 2, "resolution": 2, "textures": 2, "distance": 1,
-	"sfx": 0.8, "music": 0.5, "sensitivity": 1.0, "language": "pt"}
+	"sfx": 0.8, "music": 0.5, "sensitivity": 1.0, "language": "pt",
+	"character": "", "character_turned": false}
 const ENGLISH := {
 	"CONTINUAR": "CONTINUE", "INICIAR JOGO": "START GAME", "CARREGAR JOGO": "LOAD GAME",
 	"NOVO JOGO": "NEW GAME", "OPÇÕES": "OPTIONS", "ESTATÍSTICAS": "STATISTICS",
@@ -19,8 +20,12 @@ const ENGLISH := {
 	"Idioma": "Language", "CONTROLES": "CONTROLS", "Baixo": "Low", "Médio": "Medium",
 	"Alto": "High", "Frente": "Forward", "Trás": "Back", "Esquerda": "Left",
 	"Direita": "Right", "Correr": "Run", "Pular": "Jump", "Pressione uma tecla": "Press a key",
-	"Controle: analógicos movem e olham, A pula, X ou RB correm, Start pausa.":
-		"Gamepad: sticks move and look, A jumps, X or RB run, Start pauses.",
+	"Controle: analógicos movem e olham, A pula, B soca, X ou RB correm, Start pausa.":
+		"Gamepad: sticks move and look, A jumps, B punches, X or RB run, Start pauses.",
+	"Soco": "Punch", "SOCO": "PUNCH", "PERSONAGEM": "CHARACTER", "Modelo": "Model",
+	"Padrão": "Default", "Clássico": "Classic", "Virar de costas": "Turn around",
+	"Sim": "Yes", "Não": "No", "IMPORTAR GLB / GLTF": "IMPORT GLB / GLTF",
+	"Modelo importado.": "Model imported.", "Modelo não suportado.": "Unsupported model.",
 	"Vazio": "Empty", "Arquivo danificado": "Damaged file", "Partida": "Game",
 	"ESCOLHA ONDE SALVAR": "CHOOSE A SAVE SLOT", "APAGAR E COMEÇAR DE NOVO?": "OVERWRITE AND RESTART?",
 	"SIM, APAGAR": "YES, OVERWRITE", "Tempo de jogo": "Play time", "Distância percorrida": "Distance walked",
@@ -87,7 +92,7 @@ static func _apply_input() -> void:
 		"look_up": [JOY_AXIS_RIGHT_Y, -1.0], "look_down": [JOY_AXIS_RIGHT_Y, 1.0],
 		"look_left": [JOY_AXIS_RIGHT_X, -1.0], "look_right": [JOY_AXIS_RIGHT_X, 1.0]}
 	var buttons := {"jump": [JOY_BUTTON_A], "run": [JOY_BUTTON_X, JOY_BUTTON_RIGHT_SHOULDER],
-		"pause": [JOY_BUTTON_START]}
+		"punch": [JOY_BUTTON_B], "pause": [JOY_BUTTON_START]}
 	for action in ACTIONS.keys() + ["look_up", "look_down", "look_left", "look_right", "pause"]:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action, 0.2)

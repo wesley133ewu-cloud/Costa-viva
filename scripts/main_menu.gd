@@ -2,6 +2,7 @@ extends Control
 ## Main menu, pause overlay and save/options screens for Costa Viva.
 
 const Settings := preload("res://scripts/game_settings.gd")
+const Hero := preload("res://scripts/hero_model.gd")
 const Save := preload("res://scripts/save_game.gd")
 const GREEN := Color("7ed957")
 const WHITE := Color("f2f2ec")
@@ -109,6 +110,7 @@ func show_screen(next: String) -> void:
 		"home": _build_home()
 		"load", "new": _build_slots()
 		"options": _build_options()
+		"character": _build_character()
 		"stats": _build_stats()
 		"credits": _build_credits()
 	if next != "home":
@@ -122,7 +124,7 @@ func back() -> void:
 		if has_session:
 			resume()
 		return
-	show_screen("new" if screen == "confirm" else "home")
+	show_screen({"confirm": "new", "character": "options"}.get(screen, "home"))
 
 
 ## Continues the current session, or the latest save, or starts a new game.
@@ -234,6 +236,7 @@ func _confirm_overwrite(target_slot: int) -> void:
 func _build_options() -> void:
 	_heading.text = Settings.t("OPÇÕES")
 	var levels := ["Baixo", "Médio", "Alto"]
+	_option(Settings.t("PERSONAGEM"), show_screen.bind("character"))
 	_choice("Gráficos", "quality", levels)
 	_choice("Resolução", "resolution", ["60%", "75%", "100%"])
 	_choice("Texturas", "textures", levels)
@@ -253,7 +256,7 @@ func _build_options() -> void:
 	var help := Label.new()
 	_style_label(help, 16, GREY)
 	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	help.text = Settings.t("Controle: analógicos movem e olham, A pula, X ou RB correm, Start pausa.")
+	help.text = Settings.t("Controle: analógicos movem e olham, A pula, B soca, X ou RB correm, Start pausa.")
 	_list.add_child(help)
 
 
@@ -288,6 +291,57 @@ func _wait_for_key(action: String) -> void:
 	_notice.text = Settings.t("Pressione uma tecla") + " (Esc)"
 
 
+func _build_character() -> void:
+	_heading.text = Settings.t("PERSONAGEM")
+	var id: String = Settings.values.character
+	var caption: String = Settings.t("Padrão") if id == "" else (Settings.t("Clássico") if id == "classic" else id)
+	_option("%s: %s" % [Settings.t("Modelo"), caption], _next_character)
+	_option("%s: %s" % [Settings.t("Virar de costas"),
+		Settings.t("Sim" if Settings.values.character_turned else "Não")],
+		func(): _set_character(id, not Settings.values.character_turned))
+	_option("IMPORTAR GLB / GLTF", _pick_model)
+
+
+func _next_character() -> void:
+	var list := Hero.choices()
+	_set_character(list[(list.find(Settings.values.character) + 1) % list.size()], false)
+
+
+func _set_character(id: String, turned: bool) -> void:
+	var index := _focused_index()
+	main.player.set_model(id, turned)
+	# A broken file falls back to the default hero; keep the next one reachable.
+	Settings.values.character = id
+	Settings.values.character_turned = turned
+	Settings.save_settings()
+	main.set_playing(is_playing)
+	show_screen("character")
+	_focus_index(index)
+
+
+func _pick_model() -> void:
+	var dialog := FileDialog.new()
+	dialog.access = FileDialog.ACCESS_FILESYSTEM
+	dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	dialog.use_native_dialog = true
+	# Android's picker greys out .glb when filtered by extension; the content is checked anyway.
+	if not OS.has_feature("android"):
+		dialog.filters = PackedStringArray(["*.glb, *.gltf ; 3D"])
+	dialog.file_selected.connect(func(path: String):
+		import_model(path)
+		dialog.queue_free())
+	dialog.canceled.connect(dialog.queue_free)
+	add_child(dialog)
+	dialog.popup_centered_ratio(0.8)
+
+
+func import_model(path: String) -> void:
+	var id := Hero.import_file(path)
+	if id != "":
+		_set_character(id, false)
+	_notice.text = Settings.t("Modelo importado." if id != "" else "Modelo não suportado.")
+
+
 func _build_stats() -> void:
 	_heading.text = Settings.t("ESTATÍSTICAS")
 	var stats := data
@@ -307,6 +361,7 @@ func _build_credits() -> void:
 	_heading.text = Settings.t("CRÉDITOS")
 	_text("%s: wesley133ewu-cloud" % Settings.t("Projeto"))
 	_text("%s: Godot Engine (godotengine.org/license)" % Settings.t("Motor"))
+	_text("%s: Quaternius (quaternius.com), CC0" % Settings.t("Modelo"))
 
 
 func _text(value: String) -> void:

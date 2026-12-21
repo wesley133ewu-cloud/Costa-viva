@@ -46,6 +46,8 @@ func _ready() -> void:
 
 	player = Player.new()
 	player.controls = controls
+	player.model_id = Settings.values.character
+	player._turned = Settings.values.character_turned
 	player.position = City.SPAWN
 	add_child(player)
 

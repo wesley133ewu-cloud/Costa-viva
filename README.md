@@ -43,6 +43,11 @@ Teclado (setas, Enter, Esc), controle (A confirma, B volta, Start pausa) e toque
 Três espaços de salvamento em `user://saves`; o jogo salva ao pausar e ao sair do aplicativo.
 Sons e música são gerados por `scripts/game_audio.gd`.
 
+## Protagonista
+*Opções → Personagem* troca o modelo e importa um `.glb` (ou `.gltf` sem arquivos externos), até 60 MB.
+O modelo precisa ter animações de parado e andar, ou usar o esqueleto da Universal Animation Library.
+Corpo e animações padrão: [Quaternius](https://quaternius.com), CC0. A roupa foi pintada na textura.
+
 ## Próximas etapas
 1. Validar no celular (FPS, controles, visual)
 2. Veículos dirigíveis

@@ -1,19 +1,24 @@
 extends CharacterBody3D
-## Third-person movement using a real rigged retro 32-bit GLB protagonist.
+## Third-person movement and animation of a swappable rigged protagonist.
+
+const Hero := preload("res://scripts/hero_model.gd")
 
 const WALK_SPEED := 2.6
 const RUN_SPEED := 6.2
 const ACCELERATION := 18.0
 const JUMP_VELOCITY := 4.6
 const GRAVITY := 12.0
-const HERO_MODEL_PATH := "res://assets/characters/player_gta.glb"
 
 var controls: Control
 var camera_rig: Node3D
 var model: Node3D
 var model_animation_player: AnimationPlayer
+var model_id := ""
+var _clips := {}
+var _turned := false
 var _jumped := false
-var animation_names := {"idle": "parado", "walk": "andar", "run": "correr", "jump": "pular"}
+var _punch_left := 0.0
+var _second_punch := false
 
 func _ready() -> void:
 	collision_layer = 2
@@ -29,35 +34,41 @@ func _ready() -> void:
 	collider.position.y = 0.9
 	add_child(collider)
 
-	var scene := load(HERO_MODEL_PATH) as PackedScene
-	if scene == null:
-		push_error("Costa Viva: modelo 3D do protagonista não foi encontrado.")
-		return
-	model = scene.instantiate() as Node3D
-	if model == null:
-		push_error("Costa Viva: falha ao instanciar o modelo 3D do protagonista.")
-		return
-	add_child(model)
-	model.scale = Vector3.ONE
-	model_animation_player = _find_animation_player(model)
-	if model_animation_player == null:
-		push_warning("Costa Viva: modelo carregado sem AnimationPlayer.")
-	else:
-		_play_character_animation("idle")
+	set_model(model_id, _turned)
 
-func _find_animation_player(node: Node) -> AnimationPlayer:
-	if node is AnimationPlayer:
-		return node as AnimationPlayer
-	for child in node.get_children():
-		var found := _find_animation_player(child)
-		if found != null:
-			return found
-	return null
+
+## Swaps the protagonist. Falls back to the default hero if the file is unusable.
+func set_model(id: String, turned: bool) -> void:
+	var built := Hero.build(id)
+	if built.is_empty():
+		id = ""
+		built = Hero.build(id)
+	var facing := model.rotation.y - (PI if _turned else 0.0) if model else 0.0
+	if model:
+		model.queue_free()
+	model_id = id
+	_turned = turned
+	_punch_left = 0.0
+	model = built.node
+	model_animation_player = built.player
+	_clips = built.clips
+	model.rotation.y = facing + (PI if turned else 0.0)
+	add_child(model)
+	_play_character_animation("idle")
+
 
 func _physics_process(delta: float) -> void:
 	if model == null or controls == null or camera_rig == null:
 		return
+	_punch_left = maxf(_punch_left - delta, 0.0)
+	if controls.consume_punch() and _punch_left == 0.0 and is_on_floor() and _clips.has("punch"):
+		var kind := "punch2" if _second_punch and _clips.has("punch2") else "punch"
+		_second_punch = not _second_punch
+		_punch_left = model_animation_player.get_animation(_clips[kind]).length
+		_play_character_animation(kind)
 	var input: Vector2 = controls.get_move()
+	if _punch_left > 0.0:
+		input = Vector2.ZERO
 	var direction: Vector3 = Basis(Vector3.UP, camera_rig.yaw) * Vector3(input.x, 0.0, input.y)
 	var moving := input.length() > 0.08
 	var running: bool = controls.is_running()
@@ -67,7 +78,7 @@ func _physics_process(delta: float) -> void:
 	velocity.x = flat.x
 	velocity.z = flat.z
 
-	var jump: bool = controls.consume_jump()
+	var jump: bool = controls.consume_jump() and _punch_left == 0.0
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
 	elif jump:
@@ -77,10 +88,14 @@ func _physics_process(delta: float) -> void:
 
 	if direction.length() > 0.05:
 		var heading := atan2(-direction.x, -direction.z)
-		model.rotation.y = lerp_angle(model.rotation.y, heading + PI, 1.0 - exp(-12.0 * delta))
+		model.rotation.y = lerp_angle(model.rotation.y, heading + PI + (PI if _turned else 0.0), 1.0 - exp(-12.0 * delta))
 
+	if _punch_left > 0.0:
+		return
 	if not is_on_floor():
-		_play_character_animation("jump" if velocity.y > 0.0 else "idle")
+		# A short step off a curb is not a jump.
+		if velocity.y > 0.0 or velocity.y < -2.0:
+			_play_character_animation("jump")
 	elif moving:
 		_play_character_animation("run" if running else "walk")
 	else:
@@ -92,10 +107,6 @@ func consume_jumped() -> bool:
 	return jumped
 
 func _play_character_animation(kind: String) -> void:
-	if model_animation_player == null:
-		return
-	var clip_name: String = animation_names.get(kind, "parado")
-	if not model_animation_player.has_animation(clip_name):
-		return
-	if model_animation_player.current_animation != clip_name:
-		model_animation_player.play(clip_name, 0.12)
+	var clip: String = _clips.get(kind, _clips.get("walk" if kind == "run" else "idle", ""))
+	if clip != "" and model_animation_player.current_animation != clip:
+		model_animation_player.play(clip, 0.12)
