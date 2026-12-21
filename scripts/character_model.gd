@@ -1,9 +1,9 @@
 extends Node3D
-## Humano articulado com roupa urbana, detalhes faciais e animações procedurais.
+## Personagem urbano low-poly estilo PS1, com jaqueta e animações procedurais.
 
 @export var skin := Color(0.57, 0.38, 0.27)
 @export var hair := Color(0.035, 0.03, 0.028)
-@export var shirt := Color(0.055, 0.075, 0.09)
+@export var shirt := Color(0.045, 0.055, 0.075)
 @export var pants := Color(0.12, 0.2, 0.31)
 @export var shoes := Color(0.82, 0.83, 0.8)
 
@@ -19,6 +19,14 @@ func _ready() -> void:
 	_body = _joint(self, Vector3.ZERO)
 	# Tronco em camadas para dar volume de roupa, cintura e gola.
 	_capsule(_body, 0.235, 0.72, Vector3(0, 1.28, 0), shirt, Vector3(1.18, 1.0, 0.78))
+	# Jaqueta aberta, com painéis frontais, gola, zíper e bolsos.
+	_box(_body, Vector3(0.115, 0.57, 0.045), Vector3(-0.067, 1.28, -0.205), Color(0.075, 0.085, 0.105))
+	_box(_body, Vector3(0.115, 0.57, 0.045), Vector3(0.067, 1.28, -0.205), Color(0.075, 0.085, 0.105))
+	_box(_body, Vector3(0.012, 0.48, 0.012), Vector3(0, 1.29, -0.233), Color(0.48, 0.46, 0.39))
+	_box(_body, Vector3(0.13, 0.07, 0.07), Vector3(-0.075, 1.62, -0.13), Color(0.11, 0.12, 0.14))
+	_box(_body, Vector3(0.13, 0.07, 0.07), Vector3(0.075, 1.62, -0.13), Color(0.11, 0.12, 0.14))
+	_box(_body, Vector3(0.09, 0.09, 0.018), Vector3(-0.13, 1.18, -0.237), Color(0.12, 0.13, 0.15))
+	_box(_body, Vector3(0.09, 0.09, 0.018), Vector3(0.13, 1.18, -0.237), Color(0.12, 0.13, 0.15))
 	_capsule(_body, 0.18, 0.34, Vector3(0, 0.91, 0), pants, Vector3(1.08, 1.0, 0.82))
 	_capsule(_body, 0.07, 0.15, Vector3(0, 1.63, -0.015), Color(0.16, 0.17, 0.18))
 	_capsule(_body, 0.14, 0.3, Vector3(0, 1.76, 0), skin)
