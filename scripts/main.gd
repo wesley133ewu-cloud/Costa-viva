@@ -13,6 +13,10 @@ var player: Player
 var camera_rig: CameraRig
 var controls: TouchControls
 var menu: Control
+var _sun: DirectionalLight3D
+var _sky_material: ProceduralSkyMaterial
+var _environment: Environment
+var _day_phase := 0.25
 
 
 func _ready() -> void:
@@ -48,8 +52,14 @@ func _ready() -> void:
 	layer.add_child(menu)
 
 
+func _process(delta: float) -> void:
+	_day_phase = fposmod(_day_phase + delta * 0.001, TAU)
+	_update_day_cycle()
+
+
 func _build_lighting() -> void:
-	var sun := DirectionalLight3D.new()
+	_sun = DirectionalLight3D.new()
+	var sun := _sun
 	sun.rotation_degrees = Vector3(-42, -35, 0)
 	sun.light_color = Color(1.0, 0.93, 0.82)
 	sun.light_energy = 1.45
@@ -60,7 +70,8 @@ func _build_lighting() -> void:
 	sun.shadow_blur = 1.8
 	add_child(sun)
 
-	var sky_material := ProceduralSkyMaterial.new()
+	_sky_material = ProceduralSkyMaterial.new()
+	var sky_material := _sky_material
 	sky_material.sky_top_color = Color(0.22, 0.45, 0.78)
 	sky_material.sky_horizon_color = Color(0.75, 0.82, 0.88)
 	sky_material.ground_horizon_color = Color(0.7, 0.68, 0.62)
@@ -68,7 +79,8 @@ func _build_lighting() -> void:
 	var sky := Sky.new()
 	sky.sky_material = sky_material
 
-	var env := Environment.new()
+	_environment = Environment.new()
+	var env := _environment
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
@@ -88,3 +100,24 @@ func _build_lighting() -> void:
 	var world := WorldEnvironment.new()
 	world.environment = env
 	add_child(world)
+
+	_update_day_cycle()
+
+
+func _update_day_cycle() -> void:
+	if not is_instance_valid(_sun) or not is_instance_valid(_sky_material) or not is_instance_valid(_environment):
+		return
+	var daylight := clampf(0.5 + sin(_day_phase) * 0.5, 0.0, 1.0)
+	var twilight := 1.0 - absf(daylight - 0.5) * 2.0
+	_sun.rotation_degrees = Vector3(-8.0 - daylight * 58.0, -35.0 + cos(_day_phase) * 24.0, 0.0)
+	_sun.light_energy = lerpf(0.035, 1.45, pow(daylight, 0.8))
+	_sun.light_color = Color(1.0, 0.95, 0.84).lerp(Color(1.0, 0.57, 0.34), twilight * 0.55)
+	_sun.shadow_enabled = daylight > 0.08
+	_sky_material.sky_top_color = Color(0.012, 0.022, 0.065).lerp(Color(0.22, 0.45, 0.78), daylight)
+	_sky_material.sky_horizon_color = Color(0.045, 0.065, 0.12).lerp(Color(0.78, 0.83, 0.87), daylight)
+	_sky_material.sky_horizon_color = _sky_material.sky_horizon_color.lerp(Color(0.96, 0.48, 0.28), twilight * 0.28)
+	_sky_material.ground_horizon_color = Color(0.025, 0.035, 0.06).lerp(Color(0.66, 0.64, 0.58), daylight)
+	_sky_material.ground_bottom_color = Color(0.008, 0.012, 0.025).lerp(Color(0.23, 0.21, 0.18), daylight)
+	_environment.ambient_light_energy = lerpf(0.22, 0.82, daylight)
+	_environment.fog_light_color = Color(0.035, 0.05, 0.1).lerp(Color(0.72, 0.8, 0.88), daylight)
+	_environment.fog_density = lerpf(0.0032, 0.0015, daylight)
