@@ -4,20 +4,27 @@ extends CanvasLayer
 var _elapsed := 0.0
 var _progress := 0.0
 var _panel: Control
+var _background: GradientTexture2D
 
 
 func _ready() -> void:
 	layer = 100
+	var sky := Gradient.new()
+	sky.set_color(0, Color("#f5a36e"))
+	sky.add_point(0.42, Color("#d95d55"))
+	sky.add_point(1.0, Color("#29243c"))
+	_background = GradientTexture2D.new()
+	_background.gradient = sky
+	_background.fill_from = Vector2(0.5, 0.0)
+	_background.fill_to = Vector2(0.5, 1.0)
 	_panel = Control.new()
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_panel.draw.connect(_draw_screen.bind(_panel))
+	_panel.draw.connect(_draw_screen)
 	_panel.set_process(true)
 	_panel.process_mode = Node.PROCESS_MODE_ALWAYS
-	_panel.draw.connect(func(): pass)
 	add_child(_panel)
 	_panel.set_process(true)
 	_panel.process_mode = Node.PROCESS_MODE_ALWAYS
-	_panel.visibility_changed.connect(func(): _panel.queue_redraw())
 
 
 func _process(delta: float) -> void:
@@ -35,19 +42,11 @@ func dismiss() -> void:
 	queue_free()
 
 
-func _draw_screen(_control: Control) -> void:
+func _draw_screen() -> void:
 	var size := get_viewport().get_visible_rect().size
 	var w := size.x
 	var h := size.y
-	var sky := Gradient.new()
-	sky.set_color(0, Color("#f5a36e"))
-	sky.add_point(0.42, Color("#d95d55"))
-	sky.add_point(1.0, Color("#29243c"))
-	var bg := GradientTexture2D.new()
-	bg.gradient = sky
-	bg.fill_from = Vector2(0.5, 0.0)
-	bg.fill_to = Vector2(0.5, 1.0)
-	_panel.draw_texture_rect(bg, Rect2(Vector2.ZERO, size), false)
+	_panel.draw_texture_rect(_background, Rect2(Vector2.ZERO, size), false)
 	_panel.draw_circle(Vector2(w * 0.77, h * 0.34), h * 0.105, Color("#ffd9a0"))
 	_panel.draw_circle(Vector2(w * 0.77, h * 0.34), h * 0.13, Color(1.0, 0.72, 0.46, 0.13))
 	# Distant coastal skyline.
