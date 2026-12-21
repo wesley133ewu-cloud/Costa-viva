@@ -4,6 +4,7 @@ extends Control
 var player: CharacterBody3D
 var controls: Control
 var hud: Control
+var camera_rig: Node3D
 var _menu_layer: Control
 var _root: VBoxContainer
 var _home: VBoxContainer
@@ -130,6 +131,8 @@ func _add_button(parent: Container, caption: String, action: Callable, highlight
 
 func _start_game() -> void:
 	_set_game_active(true)
+	if is_instance_valid(camera_rig) and camera_rig.has_method("play_intro"):
+		camera_rig.play_intro()
 
 
 func _pause_game() -> void:
