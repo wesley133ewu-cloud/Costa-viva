@@ -7,12 +7,14 @@ const CameraRig := preload("res://scripts/camera_rig.gd")
 const TouchControls := preload("res://scripts/touch_controls.gd")
 const Hud := preload("res://scripts/hud.gd")
 const MainMenu := preload("res://scripts/main_menu.gd")
+const LoadingScreen := preload("res://scripts/loading_screen.gd")
 
 var city: City
 var player: Player
 var camera_rig: CameraRig
 var controls: TouchControls
 var menu: Control
+var loading_screen: CanvasLayer
 var _sun: DirectionalLight3D
 var _sky_material: ProceduralSkyMaterial
 var _environment: Environment
@@ -21,6 +23,8 @@ var _lighting_update_timer := 0.0
 
 
 func _ready() -> void:
+	loading_screen = LoadingScreen.new()
+	add_child(loading_screen)
 	_build_lighting()
 	city = City.new()
 	add_child(city)
@@ -52,6 +56,7 @@ func _ready() -> void:
 	menu.hud = hud
 	menu.camera_rig = camera_rig
 	layer.add_child(menu)
+	loading_screen.dismiss()
 
 
 func _process(delta: float) -> void:
