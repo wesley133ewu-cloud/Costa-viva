@@ -35,8 +35,7 @@ void ACostaVivaCity::AddBox(UInstancedStaticMeshComponent* Component,
                             const FVector& Location, const FVector& Scale, float Yaw)
 {
     if (!Component) return;
-    const FTransform Instance(FRotator(0.0f, Yaw, 0.0f), Location, Scale);
-    Component->AddInstance(Instance);
+    Component->AddInstance(FTransform(FRotator(0.0f, Yaw, 0.0f), Location, Scale));
 }
 
 void ACostaVivaCity::OnConstruction(const FTransform& Transform)
@@ -51,12 +50,11 @@ void ACostaVivaCity::OnConstruction(const FTransform& Transform)
     const float Total = BlocksPerSide * BlockSize;
     const float Start = -Total * 0.5f;
 
-    // Base ground and a simple coastal strip.
-    AddBox(GroundInstances, FVector(0, 0, -45), FVector(Total * 0.006f, Total * 0.006f, 0.08f));
+    AddBox(GroundInstances, FVector(0, 0, -45), FVector(Total * 0.01f, Total * 0.01f, 0.9f));
     AddBox(BeachInstances, FVector(Total * 0.22f, -Total * 0.58f, -5),
-           FVector(Total * 0.006f, Total * 0.0012f, 0.035f));
+           FVector(Total * 0.01f, Total * 0.0012f, 0.35f));
     AddBox(BeachInstances, FVector(Total * 0.22f, -Total * 0.72f, -18),
-           FVector(Total * 0.006f, Total * 0.0015f, 0.025f));
+           FVector(Total * 0.01f, Total * 0.0015f, 0.25f));
 
     for (int32 X = 0; X < BlocksPerSide; ++X)
     {
@@ -65,9 +63,8 @@ void ACostaVivaCity::OnConstruction(const FTransform& Transform)
             const float CX = Start + X * BlockSize + Half;
             const float CY = Start + Y * BlockSize + Half;
 
-            // Streets form a connected grid; the center of each cell remains a buildable block.
             AddBox(RoadInstances, FVector(CX, CY, -8),
-                   FVector((BlockSize - RoadWidth) * 0.0047f, (BlockSize - RoadWidth) * 0.0047f, 0.035f));
+                   FVector((BlockSize - RoadWidth) * 0.01f, (BlockSize - RoadWidth) * 0.01f, 0.35f));
 
             const float Footprint = (BlockSize - RoadWidth) * 0.30f;
             const int32 BuildingCount = 2 + ((X + Y) % 3);
@@ -76,9 +73,8 @@ void ACostaVivaCity::OnConstruction(const FTransform& Transform)
                 const float OffsetX = (B % 2 == 0 ? -1.0f : 1.0f) * Footprint * 0.42f;
                 const float OffsetY = (B < 2 ? -1.0f : 1.0f) * Footprint * 0.42f;
                 const float Height = 180.0f + float((X * 7 + Y * 11 + B * 13) % 5) * 75.0f;
-                AddBox(BuildingInstances,
-                       FVector(CX + OffsetX, CY + OffsetY, Height * 0.5f),
-                       FVector(Footprint * 0.0010f, Footprint * 0.0010f, Height * 0.005f));
+                AddBox(BuildingInstances, FVector(CX + OffsetX, CY + OffsetY, Height * 0.5f),
+                       FVector(Footprint * 0.01f, Footprint * 0.01f, Height * 0.01f));
             }
         }
     }
