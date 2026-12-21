@@ -178,6 +178,7 @@ func _build_building(base: Vector3, row: int, faces_south: bool) -> void:
 	var cornice := BoxMesh.new()
 	cornice.size = Vector3(width + 0.55, 0.18, depth + 0.55)
 	_add("building_cornice", cornice, trim, Transform3D(Basis(), base + Vector3(0, height + 0.55, 0)))
+	_build_rooftop_details(base, width, depth, height, color)
 
 	# Sacadas estreitas em alguns prédios residenciais, com guarda-corpo metálico.
 	if row <= 1 and height >= 9.0:
@@ -207,6 +208,53 @@ func _build_building(base: Vector3, row: int, faces_south: bool) -> void:
 		_box(Vector3(width * 0.8, 0.15, 1.2), front + Vector3(0, 2.75, 0.6), awning)
 		_sign(SHOPS[_shop % SHOPS.size()], front + Vector3(0, 3.25, 0.25))
 		_shop += 1
+
+
+## Silhuetas de telhado e equipamentos urbanos, com formas facetadas da era PS2.
+func _build_rooftop_details(base: Vector3, width: float, depth: float, height: float, wall_color: Color) -> void:
+	var roof_y := height + 0.68
+	var dark_metal := _flat(Color(0.19, 0.2, 0.19), 0.82)
+	var concrete := _flat(wall_color.lightened(0.18), 0.92)
+	# Caixas de ar-condicionado externas, comuns nas fachadas costeiras.
+	if _rng.randf() < 0.72:
+		var ac := BoxMesh.new()
+		ac.size = Vector3(1.15, 0.72, 0.72)
+		_add("rooftop_ac", ac, _flat(Color(0.72, 0.7, 0.64), 0.86),
+			Transform3D(Basis(), base + Vector3(_rng.randf_range(-width * 0.28, width * 0.28), roof_y + 0.36, -depth * 0.2)))
+	# Reservatório cilíndrico com base e tampa, marca visual forte da cidade brasileira.
+	if _rng.randf() < 0.48:
+		var tank_base := CylinderMesh.new()
+		tank_base.top_radius = 0.62
+		tank_base.bottom_radius = 0.62
+		tank_base.height = 0.14
+		tank_base.radial_segments = 10
+		var tank := CylinderMesh.new()
+		tank.top_radius = 0.58
+		tank.bottom_radius = 0.58
+		tank.height = 1.35
+		tank.radial_segments = 10
+		var lid := CylinderMesh.new()
+		lid.top_radius = 0.61
+		lid.bottom_radius = 0.61
+		lid.height = 0.12
+		lid.radial_segments = 10
+		var tank_at := base + Vector3(_rng.randf_range(-width * 0.25, width * 0.25), roof_y, _rng.randf_range(-depth * 0.2, depth * 0.2))
+		var tank_color := _flat([Color("d7d0b8"), Color("9fae9b"), Color("b8c5c5")][_rng.randi_range(0, 2)], 0.72)
+		_add("water_tank_base", tank_base, dark_metal, Transform3D(Basis(), tank_at + Vector3(0, 0.07, 0)))
+		_add("water_tank", tank, tank_color, Transform3D(Basis(), tank_at + Vector3(0, 0.82, 0)))
+		_add("water_tank_lid", lid, concrete, Transform3D(Basis(), tank_at + Vector3(0, 1.55, 0)))
+	# Antenas simples e mastros recortam o horizonte.
+	if _rng.randf() < 0.38:
+		var mast := CylinderMesh.new()
+		mast.top_radius = 0.025
+		mast.bottom_radius = 0.04
+		mast.height = 2.8
+		mast.radial_segments = 6
+		var mast_at := base + Vector3(_rng.randf_range(-width * 0.3, width * 0.3), roof_y + 1.4, _rng.randf_range(-depth * 0.3, depth * 0.3))
+		_add("roof_antenna", mast, dark_metal, Transform3D(Basis(), mast_at))
+		var crossbar := BoxMesh.new()
+		crossbar.size = Vector3(0.9, 0.045, 0.045)
+		_add("roof_antenna_crossbar", crossbar, dark_metal, Transform3D(Basis(), mast_at + Vector3(0, 0.72, 0)))
 
 
 func _build_park(center: Vector3) -> void:
