@@ -3,7 +3,7 @@ extends PanelContainer
 
 const City := preload("res://scripts/city.gd")
 
-var player: Node3D
+var player: CharacterBody3D
 var _title := Label.new()
 var _district := Label.new()
 var _status := Label.new()
@@ -43,6 +43,7 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	_district.text = City.district_name(player.position.z)
 	var moving := Vector2(player.velocity.x, player.velocity.z).length() > 0.2
-	var running := moving and player.controls.is_running()
+	var player_controls = player.get("controls")
+	var running := moving and player_controls.is_running()
 	var movement_text := "CORRENDO" if running else ("CAMINHANDO" if moving else "PARADO")
 	_status.text = "%s   •   %d FPS" % [movement_text, Engine.get_frames_per_second()]
