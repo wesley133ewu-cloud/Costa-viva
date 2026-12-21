@@ -177,6 +177,24 @@ func _build_street_furniture(center: Vector3) -> void:
 		_tree(center + Vector3(along, CURB, -edge))
 		_tree(center + Vector3(-edge, CURB, along))
 
+	# Lixeiras simples nas calçadas, com poucas peças e sem física extra.
+	var bin_body := CylinderMesh.new()
+	bin_body.top_radius = 0.28
+	bin_body.bottom_radius = 0.32
+	bin_body.height = 0.85
+	bin_body.radial_segments = 8
+	var bin_lid := CylinderMesh.new()
+	bin_lid.top_radius = 0.34
+	bin_lid.bottom_radius = 0.34
+	bin_lid.height = 0.08
+	bin_lid.radial_segments = 8
+	var bin_material := _flat(Color(0.12, 0.22, 0.19), 0.8)
+	var lid_material := _flat(Color(0.08, 0.1, 0.1), 0.65)
+	for side in [-1.0, 1.0]:
+		var bin_at: Vector3 = center + Vector3(side * (edge - 2.0), CURB, 0)
+		_add("street_bin", bin_body, bin_material, Transform3D(Basis(), bin_at + Vector3(0, 0.43, 0)))
+		_add("street_bin_lid", bin_lid, lid_material, Transform3D(Basis(), bin_at + Vector3(0, 0.9, 0)))
+
 
 func _tree(base: Vector3) -> void:
 	var trunk := CylinderMesh.new()
