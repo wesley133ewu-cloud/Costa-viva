@@ -195,6 +195,26 @@ func _build_street_furniture(center: Vector3) -> void:
 		_add("street_bin", bin_body, bin_material, Transform3D(Basis(), bin_at + Vector3(0, 0.43, 0)))
 		_add("street_bin_lid", bin_lid, lid_material, Transform3D(Basis(), bin_at + Vector3(0, 0.9, 0)))
 
+	# Placas de trânsito decorativas nos cruzamentos.
+	var sign_post := CylinderMesh.new()
+	sign_post.top_radius = 0.045
+	sign_post.bottom_radius = 0.06
+	sign_post.height = 2.0
+	sign_post.radial_segments = 8
+	var sign_face := CylinderMesh.new()
+	sign_face.top_radius = 0.36
+	sign_face.bottom_radius = 0.36
+	sign_face.height = 0.09
+	sign_face.radial_segments = 8
+	var sign_red := _flat(Color(0.78, 0.12, 0.1), 0.5)
+	var sign_white := _flat(Color(0.95, 0.92, 0.84), 0.55)
+	var face_turn := Basis(Vector3.RIGHT, PI / 2.0)
+	for sign_x in [-1.0, 1.0]:
+		var sign_at: Vector3 = center + Vector3(sign_x * (edge - 1.0), CURB, -edge + 1.5)
+		_add("traffic_sign_post", sign_post, metal, Transform3D(Basis(), sign_at + Vector3(0, 1.0, 0)))
+		_add("traffic_sign_face", sign_face, sign_red, Transform3D(face_turn, sign_at + Vector3(0, 1.85, 0)))
+		_add("traffic_sign_center", sign_face, sign_white, Transform3D(face_turn.scaled(Vector3(0.72, 0.72, 0.72)), sign_at + Vector3(0, 1.85, -0.055)))
+
 
 func _tree(base: Vector3) -> void:
 	var trunk := CylinderMesh.new()
