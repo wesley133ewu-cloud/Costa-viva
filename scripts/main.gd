@@ -6,11 +6,13 @@ const Player := preload("res://scripts/player.gd")
 const CameraRig := preload("res://scripts/camera_rig.gd")
 const TouchControls := preload("res://scripts/touch_controls.gd")
 const Hud := preload("res://scripts/hud.gd")
+const MainMenu := preload("res://scripts/main_menu.gd")
 
 var city: City
 var player: Player
 var camera_rig: CameraRig
 var controls: TouchControls
+var menu: Control
 
 
 func _ready() -> void:
@@ -37,6 +39,12 @@ func _ready() -> void:
 	var hud := Hud.new()
 	hud.player = player
 	layer.add_child(hud)
+
+	menu = MainMenu.new()
+	menu.player = player
+	menu.controls = controls
+	menu.hud = hud
+	layer.add_child(menu)
 
 
 func _build_lighting() -> void:
