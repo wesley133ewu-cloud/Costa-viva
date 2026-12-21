@@ -9,11 +9,11 @@ const ROAD_SURFACE := preload("res://shaders/road.gdshader")
 const CONCRETE_SURFACE := preload("res://shaders/concrete.gdshader")
 const SAND_SURFACE := preload("res://shaders/sand.gdshader")
 
-const BLOCKS := 5
-const BLOCK := 36.0
-const ROAD := 12.0
+const BLOCKS := 13
+const BLOCK := 80.0
+const ROAD := 20.0
 const PITCH := BLOCK + ROAD
-const HALF := 126.0
+const HALF := 650.0
 const CURB := 0.12
 const SPAWN := Vector3(16.2, 0.2, 40.0)
 const PARK := Vector2i(1, 2)
@@ -30,8 +30,8 @@ var _active_chunk: Node3D
 var _stream_chunks: Array[Node3D] = []
 var _stream_target: Node3D
 var _stream_timer := 0.0
-const STREAM_DISTANCE := 165.0
-const STREAM_CHUNK_HALF := 18.0
+const STREAM_DISTANCE := 260.0
+const STREAM_CHUNK_HALF := 55.0
 
 
 static func district_name(z: float) -> String:
@@ -50,7 +50,7 @@ func _ready() -> void:
 	_build_ground()
 	for i in BLOCKS:
 		for j in BLOCKS:
-			_begin_stream_chunk(Vector3((i - 2) * PITCH, 0.0, (j - 2) * PITCH), "quadra_%d_%d" % [i, j])
+			_begin_stream_chunk(Vector3((i - BLOCKS / 2.0) * PITCH, 0.0, (j - BLOCKS / 2.0) * PITCH), "quadra_%d_%d" % [i, j])
 			_build_block(i, j)
 			_end_stream_chunk()
 	_begin_stream_chunk(Vector3.ZERO, "detalhes_ruas")
@@ -113,7 +113,7 @@ func _update_streaming() -> void:
 			if in_camera_view:
 				break
 		# Mantém a vizinhança imediata ativa para evitar cortes ao redor da câmera.
-		chunk.visible = in_camera_view or distance <= 22.0
+		chunk.visible = in_camera_view or distance <= 65.0
 
 
 func _build_ground() -> void:
@@ -124,7 +124,7 @@ func _build_ground() -> void:
 
 
 func _build_block(i: int, j: int) -> void:
-	var center := Vector3((i - 2) * PITCH, 0, (j - 2) * PITCH)
+	var center := Vector3((i - BLOCKS / 2.0) * PITCH, 0, (j - BLOCKS / 2.0) * PITCH)
 	var sidewalk := _shader_surface(CONCRETE_SURFACE, Color(0.58, 0.56, 0.52))
 	_box(Vector3(BLOCK, CURB, BLOCK), center + Vector3(0, CURB / 2, 0), sidewalk, true)
 	_build_street_furniture(center)
@@ -500,7 +500,7 @@ func _build_road_paint() -> void:
 	for k in BLOCKS + 1:
 		var road := (k - BLOCKS / 2.0) * PITCH
 		for b in BLOCKS:
-			var mid := (b - 2) * PITCH
+			var mid := (b - BLOCKS / 2.0) * PITCH
 			for s in range(-12, 13, 5):
 				_add("dash", dash, yellow, Transform3D(Basis(), Vector3(road, 0.006, mid + s)))
 				_add("dash", dash, yellow, Transform3D(quarter, Vector3(mid + s, 0.006, road)))
@@ -557,7 +557,7 @@ func _build_beach() -> void:
 	sea.material = water
 	var instance := MeshInstance3D.new()
 	instance.mesh = sea
-	instance.position = Vector3(0, -0.02, 310)
+	instance.position = Vector3(0, -0.02, HALF + 280.0)
 	if _active_chunk != null:
 		_active_chunk.add_child(instance)
 	else:
@@ -581,12 +581,12 @@ func _build_beach() -> void:
 
 
 func _build_bounds() -> void:
-	var length := HALF + 162.0
-	var mid_z := (162.0 - HALF) / 2.0
+	var length := HALF * 2.0 + 162.0
+	var mid_z := 81.0
 	_collider(Vector3(1, 20, length), Vector3(-HALF - 0.5, 10, mid_z))
 	_collider(Vector3(1, 20, length), Vector3(HALF + 0.5, 10, mid_z))
 	_collider(Vector3(HALF * 2, 20, 1), Vector3(0, 10, -HALF - 0.5))
-	_collider(Vector3(HALF * 2, 20, 1), Vector3(0, 10, 162.0))
+	_collider(Vector3(HALF * 2, 20, 1), Vector3(0, 10, HALF + 162.0))
 
 
 func _box(size: Vector3, at: Vector3, material: Material, solid := false) -> void:
