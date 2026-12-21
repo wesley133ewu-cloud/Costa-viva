@@ -2,7 +2,9 @@
 
 Jogo de mundo aberto original para Android/iOS, feito em **Godot 4.8** (GDScript, renderizador Mobile).
 
-**Status:** o código ainda não foi executado. Rode o teste abaixo antes de continuar.
+**Status:** o teste automático passa no GitHub Actions; o APK ainda não foi testado em celular.
+
+**APK:** aba *Actions* → última execução → *Artifacts* → `costa-viva-apk`.
 
 ## Abrir no computador
 1. Baixe o Godot 4.8 (versão padrão, sem .NET) em https://godotengine.org/download
