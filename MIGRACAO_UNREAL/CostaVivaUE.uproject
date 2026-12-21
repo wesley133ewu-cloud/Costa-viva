@@ -1,0 +1,9 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.4",
+  "Category": "Games",
+  "Description": "Costa Viva - port inicial para Unreal Engine 5",
+  "Modules": [
+    { "Name": "CostaVivaUE", "Type": "Runtime", "LoadingPhase": "Default" }
+  ]
+}
