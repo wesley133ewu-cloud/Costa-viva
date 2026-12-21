@@ -26,6 +26,12 @@ var _solids := StaticBody3D.new()
 var _materials := {}
 var _batches := {}
 var _shop := 0
+var _active_chunk: Node3D
+var _stream_chunks: Array[Node3D] = []
+var _stream_target: Node3D
+var _stream_timer := 0.0
+const STREAM_DISTANCE := 165.0
+const STREAM_FRONT_DOT := -0.35
 
 
 static func district_name(z: float) -> String:
@@ -44,12 +50,59 @@ func _ready() -> void:
 	_build_ground()
 	for i in BLOCKS:
 		for j in BLOCKS:
+			_begin_stream_chunk(Vector3((i - 2) * PITCH, 0.0, (j - 2) * PITCH), "quadra_%d_%d" % [i, j])
 			_build_block(i, j)
+			_end_stream_chunk()
+	_begin_stream_chunk(Vector3.ZERO, "detalhes_ruas")
 	_build_road_paint()
 	_build_road_details()
+	_end_stream_chunk()
+	_begin_stream_chunk(Vector3(0, 0, HALF + 24.0), "praia")
 	_build_beach()
+	_end_stream_chunk()
 	_build_bounds()
+
+func configure_streaming(target: Node3D) -> void:
+	_stream_target = target
+	_update_streaming()
+
+func _begin_stream_chunk(center: Vector3, chunk_name: String) -> void:
+	_active_chunk = Node3D.new()
+	_active_chunk.name = chunk_name
+	_active_chunk.set_meta("stream_center", center)
+	add_child(_active_chunk)
+	_stream_chunks.append(_active_chunk)
+	_batches = {}
+
+func _end_stream_chunk() -> void:
 	_flush_batches()
+	_active_chunk = null
+
+func _process(delta: float) -> void:
+	_stream_timer += delta
+	if _stream_timer < 0.15:
+		return
+	_stream_timer = 0.0
+	_update_streaming()
+
+func _update_streaming() -> void:
+	if not is_instance_valid(_stream_target):
+		return
+	var camera := get_viewport().get_camera_3d()
+	if not is_instance_valid(camera):
+		return
+	var origin := _stream_target.global_position
+	var forward := -camera.global_basis.z
+	for chunk in _stream_chunks:
+		if not is_instance_valid(chunk):
+			continue
+		var center: Vector3 = chunk.get_meta("stream_center")
+		var offset := center - origin
+		var distance := offset.length()
+		var in_front := true
+		if distance > 18.0:
+			in_front = forward.dot(offset / distance) >= STREAM_FRONT_DOT
+		chunk.visible = distance <= STREAM_DISTANCE and in_front
 
 
 func _build_ground() -> void:
@@ -231,7 +284,10 @@ func _build_street_furniture(center: Vector3) -> void:
 				glow.light_energy = 0.65
 				glow.omni_range = 8.0
 				glow.shadow_enabled = false
-				add_child(glow)
+				if _active_chunk != null:
+					_active_chunk.add_child(glow)
+				else:
+					add_child(glow)
 	for along in [-4.0, 4.0]:
 		_tree(center + Vector3(along, CURB, -edge))
 		_tree(center + Vector3(-edge, CURB, along))
@@ -443,7 +499,13 @@ func _build_beach() -> void:
 	var instance := MeshInstance3D.new()
 	instance.mesh = sea
 	instance.position = Vector3(0, -0.02, 310)
-	add_child(instance)
+	if _active_chunk != null:
+		_active_chunk.add_child(instance)
+	else:
+		if _active_chunk != null:
+			_active_chunk.add_child(instance)
+		else:
+			add_child(instance)
 	for x in range(-114, 115, 12):
 		_palm(Vector3(x, CURB, HALF + 6.5))
 	var umbrella := CylinderMesh.new()
@@ -497,7 +559,10 @@ func _sign(text: String, at: Vector3) -> void:
 	label.outline_size = 24
 	label.modulate = Color(1.0, 0.95, 0.82)
 	label.position = at
-	add_child(label)
+	if _active_chunk != null:
+		_active_chunk.add_child(label)
+	else:
+		add_child(label)
 
 
 ## Repeated props are batched: one draw call per key instead of one per object.
