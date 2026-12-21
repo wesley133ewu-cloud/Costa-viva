@@ -31,7 +31,7 @@ var _stream_chunks: Array[Node3D] = []
 var _stream_target: Node3D
 var _stream_timer := 0.0
 const STREAM_DISTANCE := 165.0
-const STREAM_FRONT_DOT := -0.35
+const STREAM_CHUNK_HALF := 18.0
 
 
 static func district_name(z: float) -> String:
@@ -91,18 +91,29 @@ func _update_streaming() -> void:
 	var camera := get_viewport().get_camera_3d()
 	if not is_instance_valid(camera):
 		return
-	var origin := _stream_target.global_position
-	var forward := -camera.global_basis.z
+	# Usa a posição e o enquadramento reais da câmera, não o personagem.
+	var camera_position := camera.global_position
 	for chunk in _stream_chunks:
 		if not is_instance_valid(chunk):
 			continue
 		var center: Vector3 = chunk.get_meta("stream_center")
-		var offset := center - origin
+		var offset := center - camera_position
 		var distance := offset.length()
-		var in_front := true
-		if distance > 18.0:
-			in_front = forward.dot(offset / distance) >= STREAM_FRONT_DOT
-		chunk.visible = distance <= STREAM_DISTANCE and in_front
+		if distance - STREAM_CHUNK_HALF * 1.5 > STREAM_DISTANCE:
+			chunk.visible = false
+			continue
+		# Testa centro, cantos e bordas para não cortar objetos nos cantos da tela.
+		var in_camera_view := false
+		for sx in [-1.0, 0.0, 1.0]:
+			for sz in [-1.0, 0.0, 1.0]:
+				var sample := center + Vector3(sx * STREAM_CHUNK_HALF, 0.0, sz * STREAM_CHUNK_HALF)
+				if camera.is_position_in_frustum(sample):
+					in_camera_view = true
+					break
+			if in_camera_view:
+				break
+		# Mantém a vizinhança imediata ativa para evitar cortes ao redor da câmera.
+		chunk.visible = in_camera_view or distance <= 22.0
 
 
 func _build_ground() -> void:
