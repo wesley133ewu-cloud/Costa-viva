@@ -143,7 +143,12 @@ func _build_gas_station(center: Vector3) -> void:
 
 func _build_street_furniture(center: Vector3) -> void:
 	var metal := _flat(Color(0.12, 0.13, 0.15), 0.45)
-	var lamp := _flat(Color(0.95, 0.92, 0.8), 0.2)
+	var lamp := StandardMaterial3D.new()
+	lamp.albedo_color = Color(1.0, 0.83, 0.52)
+	lamp.roughness = 0.25
+	lamp.emission_enabled = true
+	lamp.emission = Color(1.0, 0.58, 0.22)
+	lamp.emission_energy_multiplier = 2.0
 	var pole := CylinderMesh.new()
 	pole.top_radius = 0.07
 	pole.bottom_radius = 0.11
@@ -159,6 +164,15 @@ func _build_street_furniture(center: Vector3) -> void:
 			_add("pole", pole, metal, Transform3D(Basis(), base + Vector3(0, 2.5, 0)))
 			_add("lamp", head, lamp, Transform3D(Basis(), base + Vector3(0, 5.05, 0)))
 			_collider(Vector3(0.22, 5, 0.22), base + Vector3(0, 2.5, 0))
+			# Duas luzes suaves por quadra para manter o custo baixo no celular.
+			if at.x == -edge and (along == -12.0 or along == 12.0):
+				var glow := OmniLight3D.new()
+				glow.position = base + Vector3(0, 4.8, 0)
+				glow.light_color = Color(1.0, 0.72, 0.42)
+				glow.light_energy = 0.65
+				glow.omni_range = 8.0
+				glow.shadow_enabled = false
+				add_child(glow)
 	for along in [-4.0, 4.0]:
 		_tree(center + Vector3(along, CURB, -edge))
 		_tree(center + Vector3(-edge, CURB, along))
