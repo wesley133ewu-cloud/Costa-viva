@@ -90,8 +90,8 @@ func _capsule(parent: Node3D, radius: float, height: float, at: Vector3, color: 
 	var mesh := CapsuleMesh.new()
 	mesh.radius = radius
 	mesh.height = height
-	mesh.radial_segments = 20
-	mesh.rings = 6
+	mesh.radial_segments = 10
+	mesh.rings = 4
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.roughness = 0.82
@@ -106,8 +106,8 @@ func _sphere(parent: Node3D, at: Vector3, scale: Vector3, color: Color) -> void:
 	var mesh := SphereMesh.new()
 	mesh.radius = 1.0
 	mesh.height = 2.0
-	mesh.radial_segments = 16
-	mesh.rings = 8
+	mesh.radial_segments = 10
+	mesh.rings = 5
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.roughness = 0.88
