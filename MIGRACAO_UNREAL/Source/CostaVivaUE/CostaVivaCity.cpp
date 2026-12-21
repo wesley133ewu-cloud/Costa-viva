@@ -49,12 +49,25 @@ void ACostaVivaCity::OnConstruction(const FTransform& Transform)
     const float Half = BlockSize * 0.5f;
     const float Total = BlocksPerSide * BlockSize;
     const float Start = -Total * 0.5f;
+    const float StreetZ = -82.0f;
 
-    AddBox(GroundInstances, FVector(0, 0, -45), FVector(Total * 0.01f, Total * 0.01f, 0.9f));
-    AddBox(BeachInstances, FVector(Total * 0.22f, -Total * 0.58f, -5),
-           FVector(Total * 0.01f, Total * 0.0012f, 0.35f));
-    AddBox(BeachInstances, FVector(Total * 0.22f, -Total * 0.72f, -18),
-           FVector(Total * 0.01f, Total * 0.0015f, 0.25f));
+    AddBox(GroundInstances, FVector(0, 0, -120), FVector(Total * 0.01f, Total * 0.01f, 0.9f));
+
+    // Connected road grid along the boundaries of each city block.
+    for (int32 I = 0; I <= BlocksPerSide; ++I)
+    {
+        const float Edge = Start + I * BlockSize;
+        AddBox(RoadInstances, FVector(Edge, 0, StreetZ),
+               FVector(RoadWidth * 0.01f, Total * 0.01f, 0.35f));
+        AddBox(RoadInstances, FVector(0, Edge, StreetZ),
+               FVector(Total * 0.01f, RoadWidth * 0.01f, 0.35f));
+    }
+
+    // Two coastal bands: a broad sand-colored placeholder and a narrow water placeholder.
+    AddBox(BeachInstances, FVector(Total * 0.22f, -Total * 0.58f, -82),
+           FVector(Total * 0.01f, Total * 0.0012f, 0.25f));
+    AddBox(BeachInstances, FVector(Total * 0.22f, -Total * 0.72f, -88),
+           FVector(Total * 0.01f, Total * 0.0015f, 0.20f));
 
     for (int32 X = 0; X < BlocksPerSide; ++X)
     {
@@ -62,18 +75,15 @@ void ACostaVivaCity::OnConstruction(const FTransform& Transform)
         {
             const float CX = Start + X * BlockSize + Half;
             const float CY = Start + Y * BlockSize + Half;
-
-            AddBox(RoadInstances, FVector(CX, CY, -8),
-                   FVector((BlockSize - RoadWidth) * 0.01f, (BlockSize - RoadWidth) * 0.01f, 0.35f));
-
-            const float Footprint = (BlockSize - RoadWidth) * 0.30f;
+            const float Footprint = (BlockSize - RoadWidth) * 0.24f;
             const int32 BuildingCount = 2 + ((X + Y) % 3);
+
             for (int32 B = 0; B < BuildingCount; ++B)
             {
-                const float OffsetX = (B % 2 == 0 ? -1.0f : 1.0f) * Footprint * 0.42f;
-                const float OffsetY = (B < 2 ? -1.0f : 1.0f) * Footprint * 0.42f;
+                const float OffsetX = (B % 2 == 0 ? -1.0f : 1.0f) * Footprint * 0.62f;
+                const float OffsetY = (B < 2 ? -1.0f : 1.0f) * Footprint * 0.62f;
                 const float Height = 180.0f + float((X * 7 + Y * 11 + B * 13) % 5) * 75.0f;
-                AddBox(BuildingInstances, FVector(CX + OffsetX, CY + OffsetY, Height * 0.5f),
+                AddBox(BuildingInstances, FVector(CX + OffsetX, CY + OffsetY, StreetZ + Height * 0.5f),
                        FVector(Footprint * 0.01f, Footprint * 0.01f, Height * 0.01f));
             }
         }
