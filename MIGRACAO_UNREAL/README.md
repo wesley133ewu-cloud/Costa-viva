@@ -1,40 +1,44 @@
-# Costa Viva — migração para Unreal Engine 5
+# Costa Viva — reconstrução Unreal Engine 5
 
-## Estado
-Migração iniciada como trilha paralela. O projeto Godot original permanece intacto na branch main. Este repositório ainda não contém um projeto Unreal compilável nem os modelos 3D-fonte necessários para uma conversão fiel.
+## Estado real
+A branch `unreal-port` agora contém um esqueleto de projeto UE 5.4 em C++, com personagem em terceira pessoa, câmera spring-arm, caminhada/corrida, GameMode e um primeiro blockout procedural de cidade costeira. O projeto Godot original permanece intacto na branch `main`.
 
-## Inventário confirmado na versão Godot
-- Cidade procedural: `scripts/city.gd` (quadras, ruas, comércio, parque, posto e praia; streaming por enquadramento da câmera).
-- Personagem e movimento: `scripts/player.gd`, `scripts/character_model.gd`.
-- Câmera terceira pessoa: `scripts/camera_rig.gd`.
-- Controles móveis: `scripts/touch_controls.gd`.
-- HUD, menu e carregamento: `scripts/hud.gd`, `scripts/main_menu.gd`, `scripts/loading_screen.gd`.
+**Ainda não é um APK nem uma conversão fiel pronta para jogar.** O código não foi compilado nesta sessão; falta abrir/compilar no Unreal 5.4, criar e salvar um mapa inicial, validar os controles no Android e substituir o blockout por modelos, materiais e animações finais.
+
+## O que já foi reconstruído nesta branch
+- `CostaVivaCharacter`: personagem ACharacter, câmera terceira pessoa, movimento e corrida.
+- `CostaVivaGameMode`: define o personagem e instancia a cidade no início.
+- `CostaVivaCity`: blockout procedural com chão, malha de ruas, blocos de prédios e faixa costeira usando instâncias de cubos para prototipagem.
+- Configuração inicial de renderização mobile e joystick virtual padrão do Unreal.
+- Targets Game e Editor para o módulo C++.
+
+## O que ainda falta
+1. Compilar o projeto com Unreal Engine 5.4 e corrigir eventuais erros de compilação.
+2. Criar/salvar o mapa inicial e definir a experiência de entrada.
+3. Portar a cidade Godot real para distritos com geometria, colisões e streaming por distância/visibilidade.
+4. Recriar água, areia, praia, fachadas, asfalto e iluminação com materiais próprios da Unreal.
+5. Implementar HUD, menu, tela de carregamento e controles touch completos.
+6. Integrar modelos 3D, rig, animações e sons; o repositório Godot atual não contém um pacote completo desses assets.
+7. Testar em Android, ajustar desempenho e só então gerar/assinar APK.
+
+## Como testar quando houver uma máquina Unreal disponível
+- Abrir `CostaVivaUE.uproject` no Unreal Engine 5.4.
+- Gerar os arquivos de projeto C++ se o editor solicitar.
+- Compilar o módulo `CostaVivaUE`.
+- Criar um mapa vazio, salvar em `Content/Maps/Main` e defini-lo como mapa inicial nas configurações do projeto.
+- Executar no editor; depois configurar Android SDK/NDK e empacotar para Android.
+
+## Limite da compilação em nuvem
+O workflow Android existente no repositório é exclusivo da versão Godot. GitHub-hosted runners não incluem Unreal Engine; a compilação UE requer uma máquina/runner com a engine instalada e acesso/licença válidos. Não existe APK Unreal gerado até que essa etapa seja executada.
+
+## Inventário da versão Godot de referência
+- Cidade: `scripts/city.gd`.
+- Personagem: `scripts/player.gd`, `scripts/character_model.gd`.
+- Câmera: `scripts/camera_rig.gd`.
+- Controles: `scripts/touch_controls.gd`.
+- HUD, menu e loading: `scripts/hud.gd`, `scripts/main_menu.gd`, `scripts/loading_screen.gd`.
 - Ciclo de iluminação: `scripts/main.gd`.
-- Materiais/shaders: `shaders/*.gdshader`, incluindo água, areia, asfalto, concreto e fachadas.
+- Shaders: `shaders/*.gdshader`.
 
-## Mapeamento Godot → Unreal
-| Godot | Unreal Engine 5 |
-|---|---|
-| CharacterBody3D | ACharacter + CharacterMovementComponent |
-| SpringArm3D + Camera3D | USpringArmComponent + UCameraComponent |
-| GDScript de cidade | Actors/Components C++ ou Blueprints por distrito |
-| Meshes procedurais | Static Meshes / Procedural Mesh Component |
-| gdshader | Material Graph / Custom HLSL |
-| CanvasLayer / Control | UMG Widgets |
-| streaming por câmera | World Partition + Data Layers + HLOD |
-| controles touch | Enhanced Input + Common UI / UMG |
-
-## Ordem de migração
-1. Criar projeto UE5 com alvo Android e renderização mobile; manter um perfil de qualidade escalável.
-2. Implementar personagem, câmera e Enhanced Input; validar caminhada, corrida, salto e toque.
-3. Recriar a cidade em blocos/distritos, com colisões e carregamento por distância/visibilidade.
-4. Recriar praia, areia e água como materiais e geometria próprios da Unreal; não converter shader automaticamente.
-5. Recriar HUD, menu e tela de carregamento em UMG.
-6. Integrar modelos, texturas, rig e animações originais quando forem fornecidos.
-7. Medir no aparelho-alvo e ajustar iluminação, sombras, LOD, HLOD e resolução dinâmica antes de gerar APK.
-
-## Limitações e preservação
-- Não remover nem sobrescrever o projeto Godot durante a migração.
-- O repositório atual contém principalmente código e geometria procedural; não há pacote de modelos/rigs 3D importáveis no inventário atual.
-- O APK não substitui os arquivos-fonte e não é uma base adequada para reconstrução do projeto Unreal.
-- Esta documentação é o primeiro marco de migração; ainda não é um projeto UE5 compilável, APK ou conversão concluída.
+## Preservação
+Não sobrescrever nem apagar a branch `main` da Godot durante a migração. Esta branch é a reconstrução paralela em Unreal.
