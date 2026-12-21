@@ -31,12 +31,10 @@ func _ready() -> void:
 	collider.position.y = 0.9
 	add_child(collider)
 
-	model = _load_hero_model()
-	if model != null:
-		external_model = true
-		model_animation_player = _find_animation_player(model)
-	else:
-		model = CharacterModel.new()
+	# Usa o protagonista urbano low-poly com jaqueta, criado no próprio projeto.
+	# Não carrega o GLB genérico que estava substituindo o personagem escolhido.
+	model = CharacterModel.new()
+	external_model = false
 	add_child(model)
 
 
