@@ -1,23 +1,48 @@
 extends PanelContainer
-## Current neighbourhood and frame rate.
+## Compact exploration HUD: district, movement state and performance.
 
 const City := preload("res://scripts/city.gd")
 
 var player: Node3D
-var _label := Label.new()
+var _title := Label.new()
+var _district := Label.new()
+var _status := Label.new()
 
 
 func _ready() -> void:
-	position = Vector2(40, 24)
+	position = Vector2(28, 24)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	custom_minimum_size = Vector2(230, 112)
+
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.03, 0.05, 0.08, 0.6)
-	style.set_corner_radius_all(14)
-	style.set_content_margin_all(16)
+	style.bg_color = Color(0.025, 0.045, 0.065, 0.82)
+	style.border_color = Color(0.35, 0.68, 0.72, 0.75)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(12)
+	style.set_content_margin_all(14)
 	add_theme_stylebox_override("panel", style)
-	_label.add_theme_font_size_override("font_size", 22)
-	add_child(_label)
+
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 5)
+	add_child(stack)
+
+	_title.text = "COSTA VIVA"
+	_title.add_theme_font_size_override("font_size", 13)
+	_title.add_theme_color_override("font_color", Color(0.48, 0.82, 0.84))
+	stack.add_child(_title)
+
+	_district.add_theme_font_size_override("font_size", 20)
+	_district.add_theme_color_override("font_color", Color(0.96, 0.96, 0.91))
+	stack.add_child(_district)
+
+	_status.add_theme_font_size_override("font_size", 12)
+	_status.add_theme_color_override("font_color", Color(0.72, 0.79, 0.82))
+	stack.add_child(_status)
 
 
 func _process(_delta: float) -> void:
-	_label.text = "%s\n%d FPS" % [City.district_name(player.position.z), Engine.get_frames_per_second()]
+	_district.text = City.district_name(player.position.z)
+	var moving := Vector2(player.velocity.x, player.velocity.z).length() > 0.2
+	var running := moving and player.controls.is_running()
+	var movement_text := "CORRENDO" if running else ("CAMINHANDO" if moving else "PARADO")
+	_status.text = "%s   •   %d FPS" % [movement_text, Engine.get_frames_per_second()]
