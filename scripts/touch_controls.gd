@@ -2,6 +2,7 @@ extends Control
 ## Multitouch: floating joystick (left half), camera drag (right half), run and jump buttons.
 ## Keyboard (WASD, Shift, Space) also works for testing on a computer.
 
+const Settings := preload("res://scripts/game_settings.gd")
 const STICK_RADIUS := 100.0
 const BUTTON_RADIUS := 62.0
 
@@ -21,20 +22,25 @@ func _ready() -> void:
 
 
 func get_move() -> Vector2:
-	var keys := Vector2(
-		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
-		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
-	return (_stick + keys).limit_length(1.0)
+	var pressed := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	return (_stick + pressed).limit_length(1.0)
 
 
 func is_running() -> bool:
-	return _run or Input.is_physical_key_pressed(KEY_SHIFT)
+	return _run or Input.is_action_pressed("run")
 
 
 func consume_jump() -> bool:
-	var jump := _jump or Input.is_physical_key_pressed(KEY_SPACE)
+	var jump := _jump or Input.is_action_pressed("jump")
 	_jump = false
 	return jump
+
+
+func set_active(active: bool) -> void:
+	visible = active
+	_release(_stick_finger)
+	_release(_look_finger)
+	_jump = false
 
 
 func consume_look() -> Vector2:
@@ -52,6 +58,9 @@ func _run_center() -> Vector2:
 
 
 func _input(event: InputEvent) -> void:
+	# Hidden behind the menu: taps there must not move the player.
+	if not visible:
+		return
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			_press(event.index, event.position)
@@ -99,8 +108,8 @@ func _draw() -> void:
 	draw_circle(origin, STICK_RADIUS, Color(0, 0, 0, 0.25))
 	draw_arc(origin, STICK_RADIUS, 0, TAU, 64, Color(1, 1, 1, 0.5), 2.0, true)
 	draw_circle(origin + _stick * STICK_RADIUS, 40, Color(1, 1, 1, 0.65))
-	_draw_button(_jump_center(), "PULAR", false)
-	_draw_button(_run_center(), "CORRER", _run)
+	_draw_button(_jump_center(), Settings.t("PULAR"), false)
+	_draw_button(_run_center(), Settings.t("CORRER"), _run)
 
 
 func _draw_button(center: Vector2, label: String, active: bool) -> void:

@@ -1,6 +1,8 @@
 extends CanvasLayer
 ## Cinematic original loading screen for Costa Viva.
 
+const Settings := preload("res://scripts/game_settings.gd")
+
 var _elapsed := 0.0
 var _progress := 0.0
 var _panel: Control
@@ -70,11 +72,11 @@ func _draw_screen() -> void:
 	var title_font := ThemeDB.fallback_font
 	var title_size := int(clampf(w * 0.065, 28.0, 72.0))
 	_panel.draw_string(title_font, Vector2(w*0.075,h*0.19), "COSTA VIVA", HORIZONTAL_ALIGNMENT_LEFT, -1, title_size, Color("#fff0d7"))
-	_panel.draw_string(title_font, Vector2(w*0.08,h*0.235), "UMA NOVA COSTA, UMA NOVA HISTÓRIA", HORIZONTAL_ALIGNMENT_LEFT, -1, int(title_size*0.22), Color("#ffe0c4"))
+	_panel.draw_string(title_font, Vector2(w*0.08,h*0.235), Settings.t("UMA NOVA COSTA, UMA NOVA HISTÓRIA"), HORIZONTAL_ALIGNMENT_LEFT, -1, int(title_size*0.22), Color("#ffe0c4"))
 	var bar_x := w * 0.08
 	var bar_y := h * 0.88
 	var bar_w := w * 0.36
 	_panel.draw_rect(Rect2(bar_x,bar_y,bar_w,5),Color(1,1,1,0.3))
 	_panel.draw_rect(Rect2(bar_x,bar_y,bar_w*_progress,5),Color("#ffd29b"))
-	_panel.draw_string(title_font, Vector2(bar_x,bar_y+28), "PREPARANDO SUA JORNADA", HORIZONTAL_ALIGNMENT_LEFT, -1, int(title_size*0.18), Color("#f6dfca"))
+	_panel.draw_string(title_font, Vector2(bar_x,bar_y+28), Settings.t("PREPARANDO SUA JORNADA"), HORIZONTAL_ALIGNMENT_LEFT, -1, int(title_size*0.18), Color("#f6dfca"))
 	_panel.draw_string(title_font, Vector2(bar_x+bar_w,bar_y+28), str(int(_progress*100.0))+"%", HORIZONTAL_ALIGNMENT_RIGHT, -1, int(title_size*0.18), Color("#f6dfca"))

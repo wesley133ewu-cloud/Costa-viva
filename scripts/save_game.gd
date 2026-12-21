@@ -1,0 +1,61 @@
+extends RefCounted
+## Three save slots stored as JSON files.
+
+const SLOTS := 3
+const NUMBERS := ["x", "y", "z", "yaw", "day_phase", "play_time", "distance", "jumps", "saved_at"]
+
+static var folder := "user://saves"
+
+
+static func new_data() -> Dictionary:
+	return {"x": 16.2, "y": 0.2, "z": 40.0, "yaw": 0.0, "day_phase": 0.25,
+		"play_time": 0.0, "distance": 0.0, "jumps": 0.0, "saved_at": 0.0}
+
+
+static func slot_path(slot: int) -> String:
+	return "%s/slot_%d.json" % [folder, slot]
+
+
+static func exists(slot: int) -> bool:
+	return FileAccess.file_exists(slot_path(slot))
+
+
+## Empty dictionary when the slot is empty or the file is damaged.
+static func read(slot: int) -> Dictionary:
+	if not exists(slot):
+		return {}
+	var json := JSON.new()
+	if json.parse(FileAccess.get_file_as_string(slot_path(slot))) != OK or not json.data is Dictionary:
+		return {}
+	var data: Dictionary = json.data
+	for key in NUMBERS:
+		if not data.get(key) is float or not is_finite(data[key]):
+			return {}
+	if absf(data.x) > 700.0 or absf(data.z) > 750.0 or data.y < -5.0 or data.y > 200.0:
+		return {}
+	return data
+
+
+## Writes to a temporary file first, so a crash cannot destroy the previous save.
+static func write(slot: int, data: Dictionary) -> bool:
+	DirAccess.make_dir_recursive_absolute(folder)
+	data["saved_at"] = Time.get_unix_time_from_system()
+	var temp := slot_path(slot) + ".tmp"
+	var file := FileAccess.open(temp, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(JSON.stringify(data))
+	file.close()
+	return DirAccess.rename_absolute(temp, slot_path(slot)) == OK
+
+
+## Most recently saved slot, or -1.
+static func latest() -> int:
+	var best := -1
+	var best_time := -1.0
+	for slot in SLOTS:
+		var data := read(slot)
+		if not data.is_empty() and data.saved_at > best_time:
+			best = slot
+			best_time = data.saved_at
+	return best

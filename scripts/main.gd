@@ -1,6 +1,9 @@
 extends Node3D
 ## Composition root: builds each independent system and wires them together.
 
+const Settings := preload("res://scripts/game_settings.gd")
+const Save := preload("res://scripts/save_game.gd")
+const GameAudio := preload("res://scripts/game_audio.gd")
 const City := preload("res://scripts/city.gd")
 const Player := preload("res://scripts/player.gd")
 const CameraRig := preload("res://scripts/camera_rig.gd")
@@ -15,6 +18,10 @@ var camera_rig: CameraRig
 var controls: TouchControls
 var menu: Control
 var loading_screen: CanvasLayer
+var audio: GameAudio
+var hud: Control
+var _shadows := true
+var _last_position := Vector3.ZERO
 var _sun: DirectionalLight3D
 var _sky_material: ProceduralSkyMaterial
 var _environment: Environment
@@ -23,6 +30,9 @@ var _lighting_update_timer := 0.0
 
 
 func _ready() -> void:
+	Settings.load_settings()
+	audio = GameAudio.new()
+	add_child(audio)
 	loading_screen = LoadingScreen.new()
 	add_child(loading_screen)
 	_build_lighting()
@@ -46,17 +56,73 @@ func _ready() -> void:
 	player.camera_rig = camera_rig
 	city.configure_streaming(player)
 
-	var hud := Hud.new()
+	hud = Hud.new()
 	hud.player = player
 	layer.add_child(hud)
 
 	menu = MainMenu.new()
-	menu.player = player
-	menu.controls = controls
-	menu.hud = hud
-	menu.camera_rig = camera_rig
+	menu.main = self
 	layer.add_child(menu)
+	apply_settings()
+	audio.music.play()
 	loading_screen.dismiss()
+
+
+func set_playing(playing: bool) -> void:
+	player.set_physics_process(playing)
+	player.model_animation_player.speed_scale = 1.0 if playing else 0.0
+	controls.set_active(playing)
+	hud.visible = playing
+	camera_rig.orbiting = not playing
+	audio.music.stream_paused = playing
+
+
+## Copies the live world into the save data.
+func capture(data: Dictionary) -> void:
+	data.x = player.position.x
+	data.y = player.position.y
+	data.z = player.position.z
+	data.yaw = camera_rig.yaw
+	data.day_phase = _day_phase
+
+
+func restore(data: Dictionary) -> void:
+	player.position = Vector3(data.x, data.y, data.z)
+	player.velocity = Vector3.ZERO
+	_last_position = player.position
+	_day_phase = data.day_phase
+	_update_day_cycle()
+
+
+func apply_settings() -> void:
+	var values := Settings.values
+	var viewport := get_viewport()
+	_shadows = values.quality > 0
+	viewport.msaa_3d = Viewport.MSAA_2X if values.quality == 2 else Viewport.MSAA_DISABLED
+	viewport.scaling_3d_scale = [0.6, 0.75, 1.0][values.resolution]
+	viewport.texture_mipmap_bias = [1.5, 0.7, 0.0][values.textures]
+	var distance: float = [150.0, 260.0, 420.0][values.distance]
+	city.stream_distance = distance
+	camera_rig.camera.far = distance + 130.0
+	camera_rig.sensitivity = values.sensitivity
+	for bus in ["SFX", "Music"]:
+		var volume: float = values[bus.to_lower()]
+		var index := AudioServer.get_bus_index(bus)
+		AudioServer.set_bus_volume_db(index, linear_to_db(volume))
+		AudioServer.set_bus_mute(index, volume <= 0.001)
+	controls.queue_redraw()
+	_update_day_cycle()
+
+
+func _physics_process(delta: float) -> void:
+	if menu == null or not menu.is_playing:
+		return
+	var step := Vector2(player.position.x - _last_position.x, player.position.z - _last_position.z)
+	_last_position = player.position
+	menu.data.play_time += delta
+	menu.data.distance += step.length()
+	if player.consume_jumped():
+		menu.data.jumps += 1.0
 
 
 func _process(delta: float) -> void:
@@ -122,7 +188,7 @@ func _update_day_cycle() -> void:
 	_sun.rotation_degrees = Vector3(-8.0 - daylight * 58.0, -35.0 + cos(_day_phase) * 24.0, 0.0)
 	_sun.light_energy = lerpf(0.035, 1.45, pow(daylight, 0.8))
 	_sun.light_color = Color(1.0, 0.88, 0.68).lerp(Color(1.0, 0.48, 0.24), twilight * 0.62)
-	_sun.shadow_enabled = daylight > 0.08
+	_sun.shadow_enabled = _shadows and daylight > 0.08
 	_sky_material.sky_top_color = Color(0.012, 0.022, 0.065).lerp(Color(0.18, 0.55, 0.88), daylight)
 	_sky_material.sky_horizon_color = Color(0.045, 0.065, 0.12).lerp(Color(0.78, 0.83, 0.82), daylight)
 	_sky_material.sky_horizon_color = _sky_material.sky_horizon_color.lerp(Color(0.96, 0.48, 0.28), twilight * 0.28)

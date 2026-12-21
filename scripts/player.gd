@@ -12,6 +12,7 @@ var controls: Control
 var camera_rig: Node3D
 var model: Node3D
 var model_animation_player: AnimationPlayer
+var _jumped := false
 var animation_names := {"idle": "parado", "walk": "andar", "run": "correr", "jump": "pular"}
 
 func _ready() -> void:
@@ -71,6 +72,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= GRAVITY * delta
 	elif jump:
 		velocity.y = JUMP_VELOCITY
+		_jumped = true
 	move_and_slide()
 
 	if direction.length() > 0.05:
@@ -83,6 +85,11 @@ func _physics_process(delta: float) -> void:
 		_play_character_animation("run" if running else "walk")
 	else:
 		_play_character_animation("idle")
+
+func consume_jumped() -> bool:
+	var jumped := _jumped
+	_jumped = false
+	return jumped
 
 func _play_character_animation(kind: String) -> void:
 	if model_animation_player == null:

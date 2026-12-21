@@ -30,7 +30,7 @@ var _active_chunk: Node3D
 var _stream_chunks: Array[Node3D] = []
 var _stream_target: Node3D
 var _stream_timer := 0.0
-const STREAM_DISTANCE := 260.0
+var stream_distance := 260.0
 const STREAM_CHUNK_HALF := 55.0
 
 
@@ -99,7 +99,7 @@ func _update_streaming() -> void:
 		var center: Vector3 = chunk.get_meta("stream_center")
 		var offset := center - camera_position
 		var distance := offset.length()
-		if distance - STREAM_CHUNK_HALF * 1.5 > STREAM_DISTANCE:
+		if distance - STREAM_CHUNK_HALF * 1.5 > stream_distance:
 			chunk.visible = false
 			continue
 		# Testa centro, cantos e bordas para não cortar objetos nos cantos da tela.

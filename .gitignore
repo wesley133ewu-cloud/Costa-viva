@@ -2,3 +2,6 @@
 *.apk
 *.aab
 *.keystore
+*.import
+*.uid
+/assets/characters/player_gta_*.png

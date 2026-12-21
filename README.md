@@ -38,11 +38,16 @@ iOS exige um Mac com Xcode e conta de desenvolvedor Apple.
 | `scripts/hud.gd` | HUD |
 | `shaders/` | fachadas e mar |
 
+## Menu e salvamento
+Teclado (setas, Enter, Esc), controle (A confirma, B volta, Start pausa) e toque.
+Três espaços de salvamento em `user://saves`; o jogo salva ao pausar e ao sair do aplicativo.
+Sons e música são gerados por `scripts/game_audio.gd`.
+
 ## Próximas etapas
 1. Validar no celular (FPS, controles, visual)
 2. Veículos dirigíveis
 3. Trânsito e pedestres
 4. Modelos 3D e animações prontos (.glb) no lugar das formas geradas
-5. Ciclo dia/noite e clima
-6. Missões, economia, propriedades, salvamento
+5. Clima
+6. Missões, economia, propriedades
 7. Carregamento do mapa por blocos para ampliar a cidade

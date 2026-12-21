@@ -1,6 +1,7 @@
 extends PanelContainer
 ## Compact exploration HUD: district, movement state and performance.
 
+const Settings := preload("res://scripts/game_settings.gd")
 const City := preload("res://scripts/city.gd")
 
 var player: CharacterBody3D
@@ -45,5 +46,5 @@ func _process(_delta: float) -> void:
 	var moving := Vector2(player.velocity.x, player.velocity.z).length() > 0.2
 	var player_controls = player.get("controls")
 	var running: bool = moving and player_controls.is_running()
-	var movement_text := "CORRENDO" if running else ("CAMINHANDO" if moving else "PARADO")
+	var movement_text := Settings.t("CORRENDO" if running else ("CAMINHANDO" if moving else "PARADO"))
 	_status.text = "%s   •   %d FPS" % [movement_text, Engine.get_frames_per_second()]
