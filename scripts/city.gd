@@ -232,6 +232,31 @@ func _build_street_furniture(center: Vector3) -> void:
 		_add("hydrant_body", hydrant_body, hydrant_red, Transform3D(Basis(), hydrant_at + Vector3(0, 0.31, 0)))
 		_add("hydrant_cap", hydrant_cap, hydrant_red, Transform3D(Basis(), hydrant_at + Vector3(0, 0.68, 0)))
 
+	# Semáforos compactos nos cantos dos cruzamentos.
+	var signal_pole := CylinderMesh.new()
+	signal_pole.top_radius = 0.045
+	signal_pole.bottom_radius = 0.06
+	signal_pole.height = 2.8
+	signal_pole.radial_segments = 8
+	var signal_box := BoxMesh.new()
+	signal_box.size = Vector3(0.34, 0.92, 0.24)
+	var signal_lamp := SphereMesh.new()
+	signal_lamp.radius = 0.105
+	signal_lamp.height = 0.21
+	signal_lamp.radial_segments = 8
+	signal_lamp.rings = 4
+	var signal_dark := _flat(Color(0.07, 0.08, 0.09), 0.7)
+	var signal_red := _flat(Color(0.9, 0.08, 0.06), 0.45)
+	var signal_yellow := _flat(Color(0.95, 0.62, 0.06), 0.45)
+	var signal_green := _flat(Color(0.08, 0.62, 0.18), 0.45)
+	for signal_side in [-1.0, 1.0]:
+		var signal_at: Vector3 = center + Vector3(signal_side * (edge - 0.7), CURB, edge - 0.7)
+		_add("signal_pole", signal_pole, metal, Transform3D(Basis(), signal_at + Vector3(0, 1.4, 0)))
+		_add("signal_housing", signal_box, signal_dark, Transform3D(Basis(), signal_at + Vector3(0, 2.55, 0)))
+		_add("signal_red_lamp", signal_lamp, signal_red, Transform3D(Basis(), signal_at + Vector3(0, 2.84, 0.13)))
+		_add("signal_yellow_lamp", signal_lamp, signal_yellow, Transform3D(Basis(), signal_at + Vector3(0, 2.55, 0.13)))
+		_add("signal_green_lamp", signal_lamp, signal_green, Transform3D(Basis(), signal_at + Vector3(0, 2.26, 0.13)))
+
 
 func _tree(base: Vector3) -> void:
 	var trunk := CylinderMesh.new()
