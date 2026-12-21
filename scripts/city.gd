@@ -99,6 +99,40 @@ func _build_building(base: Vector3, row: int, faces_south: bool) -> void:
 	_box(Vector3(3, 1.4, 2.4), base + Vector3(_rng.randf_range(-3, 3), height + 1.2, 0),
 		_flat(Color(0.45, 0.45, 0.47), 0.6))
 
+	# Cantos, platibanda e pingadeiras dão escala e profundidade às fachadas.
+	var edge_material := _flat(color.lightened(0.13), 0.78)
+	var pilaster := BoxMesh.new()
+	pilaster.size = Vector3(0.16, height, 0.18)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_add("facade_pilaster", pilaster, edge_material,
+				Transform3D(Basis(), base + Vector3(sx * (width / 2.0 - 0.12), height / 2.0, sz * (depth / 2.0 - 0.1))))
+	var cornice := BoxMesh.new()
+	cornice.size = Vector3(width + 0.55, 0.18, depth + 0.55)
+	_add("building_cornice", cornice, trim, Transform3D(Basis(), base + Vector3(0, height + 0.55, 0)))
+
+	# Sacadas estreitas em alguns prédios residenciais, com guarda-corpo metálico.
+	if row <= 1 and height >= 9.0:
+		var balcony_floor := BoxMesh.new()
+		balcony_floor.size = Vector3(2.1, 0.12, 0.72)
+		var balcony_rail := BoxMesh.new()
+		balcony_rail.size = Vector3(2.0, 0.62, 0.07)
+		var balcony_metal := _flat(Color(0.12, 0.15, 0.17), 0.48)
+		for level in range(1, int(height / 3.2)):
+			var balcony_y := float(level) * 3.2 + 1.0
+			var balcony_at := base + Vector3(0, balcony_y, depth / 2.0 + 0.34)
+			_add("balcony_floor", balcony_floor, edge_material, Transform3D(Basis(), balcony_at))
+			_add("balcony_rail", balcony_rail, balcony_metal, Transform3D(Basis(), balcony_at + Vector3(0, 0.36, -0.31)))
+	# Tubulação externa discreta, presente em prédios mais altos.
+	if height >= 12.0:
+		var drain := CylinderMesh.new()
+		drain.top_radius = 0.045
+		drain.bottom_radius = 0.055
+		drain.height = height
+		drain.radial_segments = 8
+		_add("building_drainpipe", drain, balcony_metal if row <= 1 else edge_material,
+			Transform3D(Basis(), base + Vector3(-width / 2.0 + 0.28, height / 2.0, depth / 2.0 + 0.08)))
+
 	if row >= 2 and faces_south:
 		var front := base + Vector3(0, 0, depth / 2)
 		var awning := _flat([Color("b8332b"), Color("1f6f5c"), Color("26476e")][_shop % 3], 0.7)
