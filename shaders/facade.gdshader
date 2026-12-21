@@ -1,16 +1,24 @@
 shader_type spatial;
-// Windows and shopfronts computed from world position: no textures, same scale on any building.
 
 uniform vec3 wall_color : source_color = vec3(0.7);
-uniform vec3 glass_color : source_color = vec3(0.12, 0.2, 0.28);
+uniform vec3 glass_color : source_color = vec3(0.10, 0.19, 0.25);
 uniform vec2 cell = vec2(2.4, 3.2);
 uniform vec2 window_ratio = vec2(0.6, 0.55);
+uniform float detail_scale = 1.0;
 
 varying vec3 world_pos;
 varying vec3 world_normal;
 
 float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+		mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
 void vertex() {
@@ -22,17 +30,23 @@ void fragment() {
 	float side = 1.0 - step(0.5, abs(world_normal.y));
 	float across = abs(world_normal.x) > 0.5 ? world_pos.z : world_pos.x;
 	vec2 uv = vec2(across / cell.x, (world_pos.y - 0.12) / cell.y);
-	vec2 d = abs(fract(uv) - 0.5);
+	vec2 local = fract(uv);
+	vec2 d = abs(local - 0.5);
 	float ground_floor = 1.0 - step(1.0, uv.y);
 	vec2 ratio = mix(window_ratio, vec2(0.88, 0.7), ground_floor);
 	float window = step(d.x, ratio.x * 0.5) * step(d.y, ratio.y * 0.5) * side;
-	float frame = step(d.x, ratio.x * 0.5 + 0.04) * step(d.y, ratio.y * 0.5 + 0.04) * side;
-	float variation = 0.7 + 0.6 * hash(floor(uv));
-	vec3 wall = wall_color * mix(0.55, 1.0, side);
-	wall = mix(wall, wall * 0.55, frame);
-	// Darkening near the ground fakes ambient occlusion.
-	wall *= mix(0.65, 1.0, smoothstep(0.0, 2.5, world_pos.y));
-	ALBEDO = mix(wall, glass_color * variation, window);
-	ROUGHNESS = mix(0.85, 0.08, window);
-	METALLIC = mix(0.0, 0.7, window);
+	float frame = step(d.x, ratio.x * 0.5 + 0.045) * step(d.y, ratio.y * 0.5 + 0.045) * side;
+	float grain = noise(world_pos.xz * 3.8 * detail_scale) * 0.10;
+	float mottling = noise(world_pos.xz * 0.7) * 0.13;
+	float variation = 0.72 + 0.48 * hash(floor(uv));
+	vec3 wall = wall_color * (0.82 + grain + mottling);
+	wall *= mix(0.58, 1.0, side);
+	wall *= mix(0.62, 1.0, smoothstep(0.0, 2.8, world_pos.y));
+	float floor_band = smoothstep(0.015, 0.0, abs(local.y - 0.03));
+	wall = mix(wall, wall * 0.72, floor_band * side * (1.0 - window));
+	vec3 glass = glass_color * variation;
+	glass += vec3(0.08, 0.12, 0.14) * pow(1.0 - abs(dot(normalize(world_normal), normalize(vec3(0.3, 0.7, 0.5)))), 3.0);
+	ALBEDO = mix(wall, mix(glass, vec3(0.035, 0.055, 0.065), frame), window);
+	ROUGHNESS = mix(0.9, 0.12, window);
+	METALLIC = mix(0.0, 0.42, window);
 }
