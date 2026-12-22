@@ -51,7 +51,8 @@ O modelo precisa ter animações de parado e andar, ou usar o esqueleto da Unive
 Corpo e animações padrão: [Quaternius](https://quaternius.com), CC0. A roupa foi pintada na textura.
 
 ## Cidade
-Mapa original em estilo de 2004: centro com arranha-céus, viaduto, quadras, bairros, névoa colorida
+Mapa original em estilo de 2004: centro com arranha-céus, viaduto, quadras, bairros, parque com lago,
+aeroporto, porto, píer, montanhas, névoa colorida
 e texturas pequenas pintadas por `tools/make_textures.py`.
 
 ## Morro e gangues

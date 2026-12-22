@@ -144,3 +144,50 @@ def leaves(d):
 
 cutout('frond', frond)
 cutout('leaves', leaves)
+
+
+bark = image((142, 110, 84), blot=16); d = ImageDraw.Draw(bark)
+for y in range(0, 128, 12):
+    d.line([(0, y), (128, y)], fill=(86, 64, 48), width=4)
+save(bark, 'bark')
+
+rock = image((134, 120, 100), speck=14, blot=28); cracks(rock, 16, (86, 76, 62)); save(rock, 'rock')
+
+
+def pine(d):
+    for tier in range(11):
+        y = 4 + tier * 11
+        half = 10 + tier * 4.6
+        for x in np.arange(64 - half, 64 + half, 6):
+            shade = int(rng.integers(-12, 12))
+            d.polygon([(64, y), (x, y + 17), (x + 9, y + 12)], fill=(46 + shade, 80 + shade, 40, 255))
+
+
+def blossom(d):
+    for _ in range(430):
+        r, a = 58 * np.sqrt(rng.uniform()), rng.uniform(0, 6.283)
+        x, y = 64 + r * np.cos(a), 64 + r * np.sin(a) * .85
+        shade = int(rng.integers(-24, 24) - y * .2 + 14)
+        d.ellipse([x - 5, y - 4, x + 5, y + 4], fill=(196 + shade, 112 + shade, 160 + shade, 255))
+
+
+def bush(d):
+    for _ in range(46):
+        x = rng.uniform(4, 124)
+        shade = int(rng.integers(-20, 20))
+        d.polygon([(58, 128), (70, 128), (x, rng.uniform(8, 70) + abs(x - 64) * .6)],
+                  fill=(84 + shade, 118 + shade, 58, 255))
+
+
+def chain(d):
+    for x in range(-128, 256, 12):
+        d.line([(x, 0), (x + 128, 128)], fill=(150, 154, 156, 255), width=2)
+        d.line([(x, 0), (x - 128, 128)], fill=(150, 154, 156, 255), width=2)
+    d.rectangle([0, 0, 127, 5], fill=(120, 122, 124, 255))
+    d.rectangle([0, 0, 4, 127], fill=(120, 122, 124, 255))
+
+
+cutout('pine', pine)
+cutout('blossom', blossom)
+cutout('bush', bush)
+cutout('chain', chain)

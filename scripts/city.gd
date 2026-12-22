@@ -23,6 +23,10 @@ const OVERPASS_Y := 8.0
 const HILL_END := HALF + 300.0
 const HILL_STEP := 10.0
 const STREAM_CHUNK_HALF := 36.0
+## Park to the west, airport and harbor to the east.
+const SIDE := 300.0
+const EDGE := HALF + ROAD / 2.0
+const PIER_X := -150.0
 
 const PASTEL: Array[Color] = [Color("e8b48c"), Color("a9c6b4"), Color("ecd58e"), Color("c9a2a0"),
 	Color("b7c4d6"), Color("e3dccb"), Color("d98f6a"), Color("9fb37e")]
@@ -77,6 +81,11 @@ func _ready() -> void:
 	_build_skyline()
 	_build_beach()
 	_build_hills()
+	_build_west_park()
+	_build_airport()
+	_build_harbor()
+	_build_pier()
+	_build_mountains()
 	_build_bounds()
 
 
@@ -112,6 +121,10 @@ func _build_block(cell: Vector2i, center: Vector3) -> void:
 		var yard := "dirt" if cell.y <= 3 else "grass"
 		_floor(yard, center + Vector3(0, CURB + 0.01, 0), Vector2(BLOCK - 6, BLOCK - 6))
 	_build_street_props(cell, center)
+	if residential:
+		for side in [-1.0, 1.0]:
+			_floor("grass", center + Vector3(0, CURB + 0.008, side * (half - 1.6)), Vector2(BLOCK - 3, 1.1))
+			_floor("grass", center + Vector3(side * (half - 1.6), CURB + 0.008, 0), Vector2(1.1, BLOCK - 5))
 
 	if cell == PARK:
 		_build_park(center)
@@ -149,15 +162,14 @@ func _lot(at: Vector3, turn: float, poor: bool) -> void:
 	if _rng.randf() < 0.45:
 		var yard := _xf
 		_xf = Transform3D.IDENTITY
-		var tree_at := yard * Vector3(6.8, 0, -4.0)
-		if _rng.randf() < 0.5:
-			_palm(tree_at)
-		else:
-			_tree(tree_at)
+		_plant(yard * Vector3(6.8, 0, -4.0))
 		_xf = yard
-	# Front fence with a gate gap.
+	# Front chain-link fence with a gate gap.
 	for x in [-5.0, 5.0]:
-		_panel("fence", Vector3(x, 0.55, 8.6), Vector2(5.6, 1.1), Color.WHITE)
+		_panel("chain", Vector3(x, 0.6, 8.6), Vector2(5.6, 1.2), Color.WHITE)
+	for x in [-6.5, -3.8, 4.0]:
+		if _rng.randf() < 0.6:
+			_cross("bush", Vector3(x, 0, _rng.randf_range(5.5, 7.6)), Vector2(1.6, 1.3))
 	if _rng.randf() < 0.35:
 		_xf = Transform3D.IDENTITY
 		var spot := Transform3D(Basis(Vector3.UP, turn), at) * Vector3(6.6, 0, 2.0)
@@ -280,17 +292,21 @@ func _build_street_props(cell: Vector2i, center: Vector3) -> void:
 		_box("paint", center + Vector3(-edge + x, 8.7, 0), Vector3(0.03, 0.03, PITCH), Color("17171a"))
 	# Street lamp on the east sidewalk.
 	var lamp := center + Vector3(edge, 0, 8)
-	_box("paint", lamp + Vector3(0, 3, 0), Vector3(0.18, 6, 0.18), Color("3b3d40"), true)
-	_box("paint", lamp + Vector3(0.8, 6, 0), Vector3(1.6, 0.12, 0.12), Color("3b3d40"))
-	_box("lamp", lamp + Vector3(1.55, 5.86, 0), Vector3(0.5, 0.2, 0.3), Color("ffd9a0"))
+	var steel := Color("8b9094")
+	_box("paint", lamp + Vector3(0, 3, 0), Vector3(0.18, 6, 0.18), steel, true)
+	var bend := lamp + Vector3(0, 6, 0)
+	for step in [Vector3(-0.25, 0.55, 0), Vector3(-0.55, 0.35, 0), Vector3(-0.8, 0.08, 0)]:
+		_beam("paint", bend, bend + step, 0.12, steel)
+		bend += step
+	_box("lamp", bend + Vector3(-0.25, -0.08, 0), Vector3(0.6, 0.18, 0.3), Color("ffd9a0"))
 	var downtown := cell.y > 3 and cell.y < 8
 	for z in [-22.0, -8.0, 2.0, 22.0]:
-		if _rng.randf() < 0.7:
+		if _rng.randf() < 0.75:
 			var at := center + Vector3(edge - 0.6, 0, z)
-			if downtown or _rng.randf() < 0.6:
+			if downtown:
 				_palm(at)
 			else:
-				_tree(at)
+				_plant(at)
 	if _rng.randf() < 0.3:
 		_box("paint", center + Vector3(edge - 0.8, 0.7, -12), Vector3(1.0, 1.15, 1.8), Color("3d5a40"), true)
 	if _rng.randf() < 0.45:
@@ -367,30 +383,65 @@ func _build_skyline() -> void:
 
 func _palm(base: Vector3) -> void:
 	var top := base
-	var lean := Vector3(_rng.randf_range(-0.2, 0.2), 0, _rng.randf_range(-0.2, 0.2))
-	for n in 5:
-		_box("fence", top + Vector3(0, 0.8, 0), Vector3(0.34 - n * 0.03, 1.65, 0.34 - n * 0.03), Color("b09878"))
-		top += Vector3(0, 1.6, 0) + lean * (n * 0.35)
+	var lean := Vector3(_rng.randf_range(-0.12, 0.12), 0, _rng.randf_range(-0.12, 0.12))
+	var segments := _rng.randi_range(5, 8)
+	for n in segments:
+		var next := top + Vector3(0, 1.5, 0) + lean * (n * 0.3)
+		_beam("bark", top, next, 0.38 - n * 0.025, Color.WHITE)
+		top = next
 	_collide_world(base + Vector3(0, 1.5, 0), Vector3(0.4, 3, 0.4))
-	for n in 7:
-		var out := Vector3(1, 0, 0).rotated(Vector3.UP, n * TAU / 7.0 + lean.x)
-		var side := out.cross(Vector3.UP) * 0.8
-		var mid := top + out * 1.7 + Vector3(0, 0.45, 0)
-		var tip := top + out * 3.2 + Vector3(0, -0.8, 0)
+	for n in 9:
+		var out := Vector3(1, 0, 0).rotated(Vector3.UP, n * TAU / 9.0 + lean.x * 4.0)
+		var side := out.cross(Vector3.UP) * 0.75
+		var lift := 0.8 if n % 2 == 0 else 0.3
+		var mid := top + out * 1.7 + Vector3(0, lift, 0)
+		var tip := top + out * 3.3 + Vector3(0, lift - 1.6, 0)
 		_quad("frond", [top - side, mid - side, mid + side, top + side], Rect2(0, 0, 0.5, 1), Color.WHITE, true)
 		_quad("frond", [mid - side, tip - side, tip + side, mid + side], Rect2(0.5, 0, 0.5, 1), Color.WHITE, true)
 
 
-func _tree(base: Vector3) -> void:
-	_box("fence", base + Vector3(0, 1.3, 0), Vector3(0.35, 2.6, 0.35), Color("8a6c50"))
+## Broadleaf tree with a forked trunk and several leaf clusters.
+func _tree(base: Vector3, leaf := "leaves") -> void:
+	var trunk := Color("9a8a78")
+	var fork := base + Vector3(0, 2.4, 0)
+	_beam("bark", base, fork, 0.45, trunk)
 	_collide_world(base + Vector3(0, 1.3, 0), Vector3(0.4, 2.6, 0.4))
-	var size := _rng.randf_range(1.6, 2.3)
-	var top := base + Vector3(0, 3.6, 0)
-	for n in 3:
-		var side := Vector3(size, 0, 0).rotated(Vector3.UP, n * PI / 3.0)
-		var up := Vector3(0, size, 0)
-		_quad("leaves", [top - side - up, top - side + up, top + side + up, top + side - up],
-			Rect2(0, 0, 1, 1), Color.WHITE, true)
+	var size := _rng.randf_range(1.4, 2.0)
+	for offset in [Vector3(0, 3.0, 0), Vector3(1.4, 1.7, 0.4), Vector3(-1.2, 1.9, -0.8), Vector3(0.1, 1.6, 1.3)]:
+		var top: Vector3 = fork + offset
+		_beam("bark", fork, top, 0.18, trunk)
+		for n in 3:
+			var side := Vector3(size, 0, 0).rotated(Vector3.UP, n * PI / 3.0)
+			var up := Vector3(0, size * 0.85, 0)
+			_quad(leaf, [top - side - up, top - side + up, top + side + up, top + side - up],
+				Rect2(0, 0, 1, 1), Color.WHITE, true)
+
+
+func _pine(base: Vector3) -> void:
+	var height := _rng.randf_range(9.0, 14.0)
+	_beam("bark", base, base + Vector3(0, height * 0.5, 0), 0.42, Color("8a6c56"))
+	_collide_world(base + Vector3(0, 1.3, 0), Vector3(0.4, 2.6, 0.4))
+	_cross_world("pine", base + Vector3(0, 1.6, 0), Vector2(height * 0.45, height - 1.6))
+
+
+func _cypress(base: Vector3) -> void:
+	_beam("bark", base, base + Vector3(0, 1.0, 0), 0.3, Color("8a6c56"))
+	_cross_world("leaves", base + Vector3(0, 0.6, 0), Vector2(1.6, _rng.randf_range(5.0, 7.0)))
+
+
+## A random street or yard tree.
+func _plant(at: Vector3) -> void:
+	var pick := _rng.randf()
+	if pick < 0.4:
+		_palm(at)
+	elif pick < 0.68:
+		_tree(at)
+	elif pick < 0.76:
+		_tree(at, "blossom")
+	elif pick < 0.88:
+		_pine(at)
+	else:
+		_cypress(at)
 
 
 func _car(at: Vector3, turn: float) -> void:
@@ -431,8 +482,9 @@ func _build_road_paint() -> void:
 		for b in BLOCKS:
 			var mid := -HALF + PITCH * (b + 0.5)
 			for s in range(-20, 21, 5):
-				_floor("paint", Vector3(road, 0.012, mid + s), Vector2(0.18, 2.4), yellow)
-				_floor("paint", Vector3(mid + s, 0.012, road), Vector2(2.4, 0.18), yellow)
+				for gap in [-0.18, 0.18]:
+					_floor("paint", Vector3(road + gap, 0.012, mid + s), Vector2(0.12, 5.0), yellow)
+					_floor("paint", Vector3(mid + s, 0.012, road + gap), Vector2(5.0, 0.12), yellow)
 			for end in [-BLOCK / 2.0 + 1.5, BLOCK / 2.0 - 1.5]:
 				for s in range(-5, 6, 2):
 					_floor("paint", Vector3(road + s, 0.014, mid + end), Vector2(0.7, 2.4), white)
@@ -443,20 +495,18 @@ func _build_road_paint() -> void:
 func _build_beach() -> void:
 	var shore := HALF + ROAD / 2.0
 	_begin_chunk(Vector3.ZERO, false)
-	_box("sidewalk", Vector3(0, CURB / 2, shore + 4), Vector3(HALF * 2 + 700, CURB, 8), Color.WHITE, true)
-	_floor("sand", Vector3(0, 0.0, shore + 26), Vector2(HALF * 2 + 700, 36))
-	_collide_world(Vector3(0, -0.5, shore + 30), Vector3(HALF * 2, 1, 60))
+	var full := (EDGE + SIDE) * 2.0
+	_box("sidewalk", Vector3(0, CURB / 2, shore + 4), Vector3(full, CURB, 8), Color.WHITE, true)
+	_floor("sand", Vector3(0, 0.0, shore + 26), Vector2(full, 36))
+	_collide_world(Vector3(0, -0.5, shore + 30), Vector3(full, 1, 60))
 	_end_chunk()
-	var sea := PlaneMesh.new()
-	sea.size = Vector2(HALF * 2 + 700, 400)
-	var water := ShaderMaterial.new()
-	water.shader = WATER
-	water.set_shader_parameter("shore", shore + 44.0)
-	sea.material = water
-	var instance := MeshInstance3D.new()
-	instance.mesh = sea
-	instance.position = Vector3(0, -0.02, shore + 244.0)
-	add_child(instance)
+	_sea(Vector3(0, -0.02, shore + 244.0), Vector2(HALF * 2 + 700, 400), shore + 44.0)
+	var gap_left := PIER_X - 7.0
+	var gap_right := PIER_X + 7.0
+	var west := -EDGE - SIDE
+	var east := EDGE + SIDE
+	for span in [Vector2(west, gap_left), Vector2(gap_right, east)]:
+		_collide_world(Vector3((span.x + span.y) / 2.0, 2, shore + 44.5), Vector3(span.y - span.x, 4, 1))
 	for x in range(-int(HALF) + 16, int(HALF), 32):
 		_begin_chunk(Vector3(x, 0, shore + 20))
 		_palm(Vector3(x, CURB, shore + 6))
@@ -555,15 +605,234 @@ func _build_hills() -> void:
 	_end_chunk()
 
 
+## Flat ground with collision for the areas outside the street grid.
+func _land(key: String, center: Vector3, size: Vector2, color := Color.WHITE) -> void:
+	_floor(key, center, size, color)
+	_collide_world(center + Vector3(0, -0.5, 0), Vector3(size.x, 1, size.y))
+
+
+func _build_west_park() -> void:
+	var x := -EDGE - SIDE / 2.0
+	_begin_chunk(Vector3.ZERO, false)
+	_land("grass", Vector3(x, 0, 0), Vector2(SIDE, EDGE * 2.0), Color(0.72, 0.74, 0.66))
+	_floor("dirt", Vector3(-EDGE - 12, 0.02, 0), Vector2(5, EDGE * 2.0))
+	# Lake with a sandy rim; walls keep the player out of the water.
+	var lake := Vector3(-EDGE - 150, 0, 40)
+	_disc("sand", lake + Vector3(0, 0.02, 0), Vector2(70, 52), Color.WHITE)
+	_disc("paint", lake + Vector3(0, 0.05, 0), Vector2(62, 45), Color("2a5866"))
+	for n in 40:
+		var from := Vector3(cos(n * TAU / 40.0) * 62.0, 1, sin(n * TAU / 40.0) * 45.0)
+		var to := Vector3(cos((n + 1) * TAU / 40.0) * 62.0, 1, sin((n + 1) * TAU / 40.0) * 45.0)
+		var middle := (from + to) / 2.0
+		# The two ends of the footbridge stay open.
+		if absf(middle.z) < 5.0:
+			continue
+		var along := to - from
+		_add_collider(Transform3D(Basis(Vector3.UP, atan2(-along.z, along.x)), lake + middle), Vector3(along.length() + 0.4, 2, 0.6))
+	_box("sidewalk", lake + Vector3(0, 0.15, 0), Vector3(126, 0.2, 8), Color("d8ccb0"), true)
+	for side in [-4.0, 4.0]:
+		_box("stucco", lake + Vector3(0, 0.75, side), Vector3(124, 1.0, 0.35), Color("e0d6bc"), true)
+	_xf = Transform3D(Basis(Vector3.UP, PI / 2), Vector3(-EDGE - 30, 0, 40))
+	_label("PARQUE DAS ARAUCÁRIAS", Vector3(0, 3.0, 0), 0.02)
+	_xf = Transform3D.IDENTITY
+	_end_chunk()
+	for i in 520:
+		var at := Vector3(_rng.randf_range(-EDGE - SIDE + 6, -EDGE - 20), 0, _rng.randf_range(-EDGE + 6, EDGE - 6))
+		if absf(at.x - lake.x) < 68.0 and absf(at.z - lake.z) < 52.0:
+			continue
+		_begin_chunk(at)
+		if i % 3 == 0:
+			_tree(at)
+		elif i % 11 == 0:
+			_tree(at, "blossom")
+		else:
+			_pine(at)
+		_end_chunk()
+
+
+func _build_airport() -> void:
+	var x := EDGE + SIDE / 2.0
+	var mid := -EDGE / 2.0
+	_begin_chunk(Vector3.ZERO, false)
+	_land("grass", Vector3(x, 0, mid), Vector2(SIDE, EDGE), Color(0.72, 0.74, 0.66))
+	_floor("asphalt", Vector3(EDGE + 150, 0.01, mid), Vector2(200, EDGE - 40), Color(1.15, 1.12, 1.05))
+	var runway := EDGE + 200.0
+	_floor("asphalt", Vector3(runway, 0.02, mid), Vector2(46, EDGE - 30), Color(0.6, 0.6, 0.62))
+	for n in range(-9, 10):
+		_floor("paint", Vector3(runway, 0.04, mid + n * 18.0), Vector2(0.9, 9), Color("dcdad0"))
+	# Control tower and hangars.
+	var tower := Vector3(EDGE + 40, 0, mid - 60)
+	_box("stucco", tower + Vector3(0, 13, 0), Vector3(6, 26, 6), Color("c9b89c"), true)
+	_box("wall_office", tower + Vector3(0, 28, 0), Vector3(10, 4, 10), Color.WHITE)
+	_box("paint", tower + Vector3(0, 30.4, 0), Vector3(11, 0.8, 11), Color("5a5048"))
+	for n in 3:
+		var at := Vector3(EDGE + 60, 0, mid + n * 50.0)
+		_box("stucco", at + Vector3(0, 5, 0), Vector3(36, 10, 34), Color("d2cab6"), true)
+		_box("roof", at + Vector3(0, 10.4, 0), Vector3(37, 0.8, 35), Color("8a8478"))
+		_box("paint", at + Vector3(18.1, 3.5, 0), Vector3(0.1, 7, 22), Color("4a4e54"))
+	for at in [Vector3(EDGE + 130, 0, mid - 40), Vector3(runway, 0, mid + 90)]:
+		_plane(at)
+	_xf = Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(EDGE + 6, 0, mid + 20))
+	_label("AEROPORTO COSTA VIVA", Vector3(0, 4.0, 0), 0.022)
+	_xf = Transform3D.IDENTITY
+	_end_chunk()
+
+
+func _plane(at: Vector3) -> void:
+	var white := Color("e4e2da")
+	_box("paint", at + Vector3(0, 3, 0), Vector3(3.2, 3.2, 24), white, true)
+	_box("paint", at + Vector3(0, 3.4, 12.6), Vector3(2.0, 2.0, 2.0), Color("33414e"))
+	_box("paint", at + Vector3(0, 2.4, 0), Vector3(26, 0.35, 4), white)
+	_box("paint", at + Vector3(0, 3.6, -11), Vector3(9, 0.25, 2.2), white)
+	_box("paint", at + Vector3(0, 6.2, -11), Vector3(0.3, 4, 2.6), Color("2f7a5a"))
+	for x in [-6.0, 6.0]:
+		_box("paint", at + Vector3(x, 1.7, 1), Vector3(1.5, 1.5, 3), Color("8a8e92"))
+	for x in [-1.8, 1.8, 0.0]:
+		var z := 9.0 if x == 0.0 else -1.0
+		_box("paint", at + Vector3(x, 0.8, z), Vector3(0.5, 1.6, 0.9), Color("202124"))
+
+
+func _build_harbor() -> void:
+	var x := EDGE + SIDE / 2.0
+	_begin_chunk(Vector3.ZERO, false)
+	_land("asphalt", Vector3(x, 0, EDGE / 2.0), Vector2(SIDE, EDGE), Color(0.85, 0.85, 0.85))
+	for i in 46:
+		var at := Vector3(EDGE + 30 + (i % 8) * 28.0 + _rng.randf_range(-3, 3), 0, 40 + (i / 8) * 46.0)
+		for level in _rng.randi_range(1, 3):
+			_box("stucco", at + Vector3(0, 1.3 + level * 2.6, 0), Vector3(12, 2.5, 3), PAINT[_rng.randi() % PAINT.size()], level == 0)
+	var yellow := Color("d8a12a")
+	var quay := EDGE + SIDE
+	for z in [80.0, 180.0, 280.0]:
+		for dx in [-22.0, -6.0]:
+			for dz in [-7.0, 7.0]:
+				_beam("paint", Vector3(quay + dx, 0, z + dz), Vector3(quay + dx, 24, z + dz), 0.8, yellow)
+		_beam("paint", Vector3(quay - 24, 24, z), Vector3(quay + 30, 24, z), 2.0, yellow)
+		_beam("paint", Vector3(quay - 14, 24, z), Vector3(quay - 14, 34, z), 0.8, yellow)
+		_beam("paint", Vector3(quay - 14, 34, z), Vector3(quay + 28, 25, z), 0.25, yellow)
+	# Cargo ship.
+	var ship := Vector3(quay + 26, 0, 130)
+	_box("paint", ship + Vector3(0, 2, 0), Vector3(18, 5, 80), Color("7a2a24"))
+	_box("paint", ship + Vector3(0, 4.8, 0), Vector3(18.4, 0.6, 80.4), Color("2a2c30"))
+	_box("stucco", ship + Vector3(0, 10, -30), Vector3(14, 10, 10), Color("e4e0d4"))
+	for n in 14:
+		_box("stucco", ship + Vector3(_rng.randf_range(-5, 5), 6.4, -16.0 + n * 3.8), Vector3(6, 2.5, 3), PAINT[_rng.randi() % PAINT.size()])
+	# Suspension bridge over the bay.
+	var red := Color("b0553c")
+	var deck := 16.0
+	var z := EDGE + 90.0
+	_box("asphalt", Vector3(EDGE + 190, deck, z), Vector3(520, 1.4, 12), Color.WHITE)
+	for tower in [EDGE + 70, EDGE + 310]:
+		for side in [-7.0, 7.0]:
+			_beam("paint", Vector3(tower, -1, z + side), Vector3(tower, 62, z + side), 2.6, red)
+		for height in [30.0, 46.0, 60.0]:
+			_beam("paint", Vector3(tower, height, z - 7), Vector3(tower, height, z + 7), 1.6, red)
+	for side in [-6.5, 6.5]:
+		var previous := Vector3(EDGE - 70, deck, z + side)
+		for n in range(1, 27):
+			var px := EDGE - 70 + n * 20.0
+			var span := (px - (EDGE + 70)) / 240.0
+			var height: float
+			if span < 0.0:
+				height = lerpf(62.0, deck, -span * 240.0 / 140.0)
+			elif span > 1.0:
+				height = lerpf(62.0, deck, (span - 1.0) * 240.0 / 140.0)
+			else:
+				height = deck + 4.0 + 42.0 * pow(span * 2.0 - 1.0, 2.0)
+			var next := Vector3(px, height, z + side)
+			_beam("paint", previous, next, 0.45, red)
+			_beam("paint", Vector3(px, deck, z + side), next, 0.15, red)
+			previous = next
+	_end_chunk()
+	_sea(Vector3(EDGE + SIDE + 300, -0.02, 0), Vector2(600, 1400), -100000.0)
+
+
+func _build_pier() -> void:
+	var start := EDGE + 34.0
+	var end := EDGE + 130.0
+	var wood := Color("c8a880")
+	_begin_chunk(Vector3.ZERO, false)
+	_box("fence", Vector3(PIER_X, 0.06, (start + end) / 2.0), Vector3(14, 0.12, end - start), wood, true)
+	for z in range(int(start) + 8, int(end), 10):
+		for side in [-6.0, 6.0]:
+			_box("fence", Vector3(PIER_X + side, -0.8, z), Vector3(0.7, 1.7, 0.7), Color("5c4632"))
+	for side in [-7.0, 7.0]:
+		_box("fence", Vector3(PIER_X + side, 1.0, (start + end) / 2.0), Vector3(0.15, 0.15, end - start), wood)
+		_collide_world(Vector3(PIER_X + side, 1, (start + 10 + end) / 2.0), Vector3(0.3, 2, end - start - 10))
+	_collide_world(Vector3(PIER_X, 1, end + 0.5), Vector3(14, 2, 1))
+	# Ferris wheel.
+	var hub := Vector3(PIER_X, 17, end - 14)
+	var previous := hub + Vector3(14, 0, 0)
+	for n in range(1, 17):
+		var next := hub + Vector3(cos(n * TAU / 16.0), sin(n * TAU / 16.0), 0) * 14.0
+		_beam("paint", previous, next, 0.4, Color("e8e4d8"))
+		_beam("paint", hub, next, 0.14, Color("b8b8b0"))
+		_box("paint", next + Vector3(0, -0.9, 0), Vector3(1.8, 1.5, 1.8), PAINT[n % PAINT.size()].lightened(0.2))
+		previous = next
+	for side in [-6.0, 6.0]:
+		_beam("paint", Vector3(PIER_X + side, 0, hub.z - 2), hub, 0.6, Color("3f7a66"))
+	_xf = Transform3D(Basis(Vector3.UP, PI), Vector3(PIER_X, 0, start + 6))
+	_label("PÍER DO FAROL", Vector3(0, 4.0, 0), 0.02)
+	_xf = Transform3D.IDENTITY
+	_end_chunk()
+
+
+## Distant rocky ridges and the radio mast; scenery only.
+func _build_mountains() -> void:
+	_begin_chunk(Vector3.ZERO, false)
+	var peaks := []
+	for i in 9:
+		peaks.append(Vector3(-800.0 + i * 190.0 + _rng.randf_range(-50, 50), _rng.randf_range(70, 150), -HILL_END - 150.0))
+	for i in 5:
+		peaks.append(Vector3(-EDGE - SIDE - 150.0, _rng.randf_range(60, 130), -500.0 + i * 220.0))
+	for peak: Vector3 in peaks:
+		var radius := peak.y * 1.6
+		var rings: Array = [[], [], []]
+		for n in 11:
+			var angle := n * TAU / 11.0
+			var around := Vector3(cos(angle), 0, sin(angle))
+			var centre := Vector3(peak.x, 0, peak.z)
+			rings[0].append(centre + around * radius * _rng.randf_range(0.8, 1.25) + Vector3(0, -1, 0))
+			rings[1].append(centre + around * radius * _rng.randf_range(0.35, 0.7) + Vector3(0, peak.y * _rng.randf_range(0.3, 0.7), 0))
+			rings[2].append(centre + around * radius * _rng.randf_range(0.05, 0.22) + Vector3(0, peak.y * _rng.randf_range(0.75, 1.05), 0))
+		var top := Vector3(peak.x, peak.y, peak.z)
+		for n in 11:
+			var m := (n + 1) % 11
+			for level in 3:
+				var above_m: Vector3 = top if level == 2 else rings[level + 1][m]
+				var above_n: Vector3 = top if level == 2 else rings[level + 1][n]
+				var tint := Color(0.7, 0.78, 0.55) if level == 0 else Color.WHITE.darkened(_rng.randf_range(0.05, 0.4))
+				_quad("rock", [rings[level][m], above_m, above_n, rings[level][n]], Rect2(0, 0, radius / 60.0, 2), tint)
+	_floor("grass", Vector3(-400, -0.3, -700), Vector2(2400, 2400), Color(0.55, 0.58, 0.45))
+	var mast := Vector3(-120, _ground(-120, -HILL_END + 60), -HILL_END + 60)
+	for n in 8:
+		var colour := Color("c8402c") if n % 2 == 0 else Color("e8e4dc")
+		_beam("paint", mast + Vector3(0, n * 6.0, 0), mast + Vector3(0, (n + 1) * 6.0, 0), 1.6 - n * 0.17, colour)
+	_end_chunk()
+
+
+func _sea(at: Vector3, size: Vector2, shore: float) -> void:
+	var sea := PlaneMesh.new()
+	sea.size = size
+	var water := ShaderMaterial.new()
+	water.shader = WATER
+	water.set_shader_parameter("shore", shore)
+	sea.material = water
+	var instance := MeshInstance3D.new()
+	instance.mesh = sea
+	instance.position = at
+	add_child(instance)
+
+
 func _build_bounds() -> void:
-	var south := HALF + 70.0
-	var length := HILL_END + south
-	var mid_z := (south - HILL_END) / 2.0
-	var width := HALF * 2.0 + ROAD
+	var south := EDGE + 140.0
+	var width := (EDGE + SIDE) * 2.0
 	for x in [-width / 2.0 - 0.5, width / 2.0 + 0.5]:
-		_collide_world(Vector3(x, 70, mid_z), Vector3(1, 140, length))
+		_collide_world(Vector3(x, 70, (south - HILL_END) / 2.0), Vector3(1, 140, HILL_END + south))
 	_collide_world(Vector3(0, 70, -HILL_END - 0.5), Vector3(width, 140, 1))
 	_collide_world(Vector3(0, 10, south), Vector3(width, 20, 1))
+	# The hills stop at the city's width; keep the player from stepping off their sides.
+	for x in [-HALF - 1.0, HALF + HILL_STEP + 1.0]:
+		_collide_world(Vector3(x, 70, -(HILL_END + EDGE) / 2.0), Vector3(1, 140, HILL_END - EDGE))
 
 
 # --- Mesh building ----------------------------------------------------------
@@ -597,9 +866,9 @@ func _material(key: String) -> StandardMaterial3D:
 		material.roughness = 1.0
 		material.metallic_specular = 0.15
 		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-		if key == "frond" or key == "leaves":
+		if key in ["frond", "leaves", "pine", "blossom", "bush", "chain"]:
 			material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-		if key in ["frond", "leaves", "fence"]:
+		if key in ["frond", "leaves", "fence", "pine", "blossom", "bush", "chain", "rock"]:
 			material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		if key == "lamp":
 			material.emission_enabled = true
@@ -665,6 +934,40 @@ func _gable(base: float, size: Vector2, rise: float, roof: Color, wall: Color) -
 	var inner := x - 0.4
 	_quad("stucco", [y + Vector3(inner, 0, z), ridge + Vector3(inner, 0, 0), ridge + Vector3(inner, 0, 0), y + Vector3(inner, 0, -z)], Rect2(0, 0, 2, 1), wall)
 	_quad("stucco", [y + Vector3(-inner, 0, -z), ridge + Vector3(-inner, 0, 0), ridge + Vector3(-inner, 0, 0), y + Vector3(-inner, 0, z)], Rect2(0, 0, 2, 1), wall)
+
+
+## Square post between two points.
+func _beam(key: String, from: Vector3, to: Vector3, thick: float, color: Color) -> void:
+	var along := (to - from).normalized()
+	var a := along.cross(Vector3.RIGHT if absf(along.x) < 0.9 else Vector3.UP).normalized() * thick / 2.0
+	var b := along.cross(a)
+	var ring := [a, b, -a, -b]
+	for i in 4:
+		var u: Vector3 = ring[i] + ring[(i + 3) % 4]
+		var v: Vector3 = ring[(i + 1) % 4] + ring[i]
+		u *= 0.72
+		v *= 0.72
+		_quad(key, [from + v, to + v, to + u, from + u], Rect2(0, 0, 1, (to - from).length() / 2.0), color)
+
+
+## Two crossed cutout planes standing on `base`.
+func _cross(key: String, base: Vector3, size: Vector2) -> void:
+	_cross_world(key, _xf * base, size)
+
+
+func _cross_world(key: String, base: Vector3, size: Vector2) -> void:
+	var up := Vector3(0, size.y, 0)
+	for turn in [0.0, PI / 2]:
+		var side := Vector3(size.x / 2.0, 0, 0).rotated(Vector3.UP, turn)
+		_quad(key, [base - side, base - side + up, base + side + up, base + side], Rect2(0, 0, 1, 1), Color.WHITE, true)
+
+
+## Flat ellipse facing up.
+func _disc(key: String, at: Vector3, radius: Vector2, color: Color) -> void:
+	for n in 40:
+		var a := Vector3(cos(n * TAU / 40.0) * radius.x, 0, sin(n * TAU / 40.0) * radius.y)
+		var b := Vector3(cos((n + 1) * TAU / 40.0) * radius.x, 0, sin((n + 1) * TAU / 40.0) * radius.y)
+		_quad(key, [at, at + a, at + b, at], Rect2(0, 0, radius.x / 8.0, radius.y / 8.0), color)
 
 
 ## Vertical flat panel facing local +z.

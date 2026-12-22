@@ -54,6 +54,8 @@ func _run() -> void:
 	await _test_menu(main)
 	await _test_character(main)
 	await _test_hills_and_gangs(main)
+	await _test_outskirts(main)
+	await _test_lake(main)
 	print("FAILED: %d" % _failures if _failures else "ALL OK")
 	quit(1 if _failures else 0)
 
@@ -156,6 +158,29 @@ func _test_hills_and_gangs(main: Node) -> void:
 	player.take_damage(200.0)
 	_check(player.health == 100.0 and player.position.distance_to(Vector3(8.5, 0.2, 160)) < 0.1
 		and not gangs.any_hostile(), "a knocked out player returns to the start")
+
+
+func _test_outskirts(main: Node) -> void:
+	main.menu.new_game(1)
+	var player = main.player
+	for place in [["park", Vector3(-450, 1, -200)], ["airport", Vector3(450, 1, -200)],
+			["harbor", Vector3(420, 1, 20)], ["pier", Vector3(-150, 1, 480)]]:
+		player.position = place[1]
+		player.velocity = Vector3.ZERO
+		await _frames(60)
+		_check(player.is_on_floor() and player.position.y < 0.5, "player stands in the " + place[0])
+
+
+func _test_lake(main: Node) -> void:
+	var player = main.player
+	main.menu.new_game(1)
+	player.position = Vector3(-541, 0.5, 110)
+	main.camera_rig.yaw = 0.0
+	await _frames(60)
+	main.controls._stick = Vector2(0, -1)
+	await _frames(300)
+	main.controls._stick = Vector2.ZERO
+	_check(player.position.z > 82.0, "the lake shore stops the player")
 
 
 func _layout() -> void:
