@@ -9,8 +9,8 @@ const HITS := 3
 const DAMAGE := 8.0
 ## Turf name, center and shirt texture.
 const GANGS := [
-	["Maré", Vector3(-25, 0.5, 150), "res://assets/characters/hero/gang_mare.png"],
-	["Ladeira", Vector3(0, 6.0, -760), "res://assets/characters/hero/gang_ladeira.png"],
+	["Maré", Vector3(-32, 0.5, 160), "res://assets/characters/hero/gang_mare.png"],
+	["Ladeira", Vector3(0, 8.0, -494), "res://assets/characters/hero/gang_ladeira.png"],
 ]
 
 var player: CharacterBody3D

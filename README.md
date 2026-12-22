@@ -32,11 +32,13 @@ iOS exige um Mac com Xcode e conta de desenvolvedor Apple.
 | `scripts/main.gd` | monta e conecta os sistemas; iluminação e céu |
 | `scripts/city.gd` | geração da cidade |
 | `scripts/player.gd` | movimentação e física |
-| `scripts/character_model.gd` | corpo e animação |
+| `scripts/hero_model.gd` | modelos e animações |
 | `scripts/camera_rig.gd` | câmera em terceira pessoa |
 | `scripts/touch_controls.gd` | toque e teclado |
 | `scripts/hud.gd` | HUD |
-| `shaders/` | fachadas e mar |
+| `scripts/gangs.gd` | gangues |
+| `tools/make_textures.py` | pinta as texturas de `assets/textures/` |
+| `shaders/` | mar |
 
 ## Menu e salvamento
 Teclado (setas, Enter, Esc), controle (A confirma, B volta, Start pausa) e toque.
@@ -47,6 +49,10 @@ Sons e música são gerados por `scripts/game_audio.gd`.
 *Opções → Personagem* troca o modelo e importa um `.glb` (ou `.gltf` sem arquivos externos), até 60 MB.
 O modelo precisa ter animações de parado e andar, ou usar o esqueleto da Universal Animation Library.
 Corpo e animações padrão: [Quaternius](https://quaternius.com), CC0. A roupa foi pintada na textura.
+
+## Cidade
+Mapa original em estilo de 2004: centro com arranha-céus, viaduto, quadras, bairros, névoa colorida
+e texturas pequenas pintadas por `tools/make_textures.py`.
 
 ## Morro e gangues
 O Morro do Mirante fica ao norte e a praia ao sul. Duas gangues (Maré e Ladeira) revidam quando

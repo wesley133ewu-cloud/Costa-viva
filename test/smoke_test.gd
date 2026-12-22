@@ -34,24 +34,22 @@ func _run() -> void:
 	await _frames(60)
 	_check(main.player.is_on_floor(), "player stands on the ground")
 
-	# The spawn is on the east sidewalk; the building at (42.5, 42.5)
-	# provides a stable collision target when moving east along z=40.
-	main.controls._stick = Vector2(1, 0)
-	await _frames(900)
-	_check(main.player.position.x < 36.0 and main.player.position.x > 30.0,
-		"building wall stops the player")
-
-	# The sidewalk ends at x=10; moving west crosses the 12 cm curb.
+	# West of the spawn: a 12 cm curb, then the road.
 	main.controls._stick = Vector2(-1, 0)
-	await _frames(650)
-	_check(main.player.position.x < 10.0 and main.player.is_on_floor(),
+	await _frames(150)
+	_check(main.player.position.x < 7.0 and main.player.is_on_floor(),
 		"player steps off the curb onto the road")
-
-	# Return east across the same curb and confirm the player reaches the sidewalk.
 	main.controls._stick = Vector2(1, 0)
-	await _frames(180)
-	_check(main.player.position.x > 10.0 and main.player.is_on_floor(),
-		"player climbs the curb")
+	await _frames(220)
+	_check(main.player.position.x > 7.0 and main.player.is_on_floor(), "player climbs the curb")
+
+	# A house stands east of the sidewalk at z=173.
+	main.controls._stick = Vector2.ZERO
+	main.player.position = Vector3(8.5, 0.2, 173)
+	main.controls._stick = Vector2(1, 0)
+	await _frames(300)
+	_check(main.player.position.x < 11.5 and main.player.position.x > 9.5, "house wall stops the player")
+	main.player.position = Vector3(8.5, 0.2, 160)
 
 	await _test_menu(main)
 	await _test_character(main)
@@ -62,7 +60,7 @@ func _run() -> void:
 
 func _test_menu(main: Node) -> void:
 	var menu = main.menu
-	_check(menu.data.distance > 20.0 and menu.data.play_time > 10.0, "statistics are counted")
+	_check(menu.data.distance > 5.0 and menu.data.play_time > 8.0, "statistics are counted")
 	menu.pause()
 	var saved := Save.read(0)
 	_check(not saved.is_empty() and is_equal_approx(saved.x, main.player.position.x), "pause saves the position")
@@ -92,7 +90,7 @@ func _test_menu(main: Node) -> void:
 	await _frames(2)
 	_check(menu.screen == "home", "gamepad B goes back")
 	menu.new_game(1)
-	_check(main.player.position.is_equal_approx(Vector3(16.2, 0.2, 40.0)), "new game starts at the spawn")
+	_check(main.player.position.is_equal_approx(Vector3(8.5, 0.2, 160.0)), "new game starts at the spawn")
 	menu.pause()
 	menu.load_slot(0)
 	_check(is_equal_approx(main.player.position.x, saved.x), "load restores the position")
@@ -137,18 +135,18 @@ func _test_hills_and_gangs(main: Node) -> void:
 	var player = main.player
 	var gangs = main.gangs
 	menu.new_game(1)
-	player.position = Vector3(300, 45, -900)
+	player.position = Vector3(200, 60, -620)
 	await _frames(240)
 	_check(player.is_on_floor() and player.position.y > 10.0, "player stands on the hill")
 	for gang in 2:
 		var member: Dictionary = gangs.members[gang * 4]
-		player.position = member.home + Vector3(0, 1, -1.0)
+		player.position = member.body.position + Vector3(0, 0.3, -1.0)
 		await _frames(60)
 		_check(member.body.is_on_floor(), "gang %d stands on its turf" % gang)
 		player.health = 100.0
 		gangs.punch(member.body.position - Vector3(0, 0, 1), Vector3(0, 0, 1))
 		_check(gangs.any_hostile(), "a punch angers gang %d" % gang)
-		await _frames(300)
+		await _frames(150)
 		_check(player.health < 100.0, "gang %d fights back" % gang)
 		gangs.reset()
 	var first: Dictionary = gangs.members[0]
@@ -156,7 +154,7 @@ func _test_hills_and_gangs(main: Node) -> void:
 		gangs.punch(first.body.position - Vector3(0, 0, 1), Vector3(0, 0, 1))
 	_check(first.health == 0, "three punches knock a member out")
 	player.take_damage(200.0)
-	_check(player.health == 100.0 and player.position.distance_to(Vector3(16.2, 0.2, 40)) < 0.1
+	_check(player.health == 100.0 and player.position.distance_to(Vector3(8.5, 0.2, 160)) < 0.1
 		and not gangs.any_hostile(), "a knocked out player returns to the start")
 
 

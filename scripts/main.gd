@@ -13,6 +13,8 @@ const Hud := preload("res://scripts/hud.gd")
 const MainMenu := preload("res://scripts/main_menu.gd")
 const LoadingScreen := preload("res://scripts/loading_screen.gd")
 
+const MAP_VERSION := 2.0
+
 var city: City
 var gangs: Gangs
 var player: Player
@@ -103,10 +105,14 @@ func capture(data: Dictionary) -> void:
 	data.z = player.position.z
 	data.yaw = camera_rig.yaw
 	data.day_phase = _day_phase
+	data.map = MAP_VERSION
 
 
 func restore(data: Dictionary) -> void:
 	player.position = Vector3(data.x, data.y, data.z)
+	# Saves from the old city could land inside a new building.
+	if data.get("map") != MAP_VERSION:
+		player.position = City.SPAWN
 	player.velocity = Vector3.ZERO
 	player.health = 100.0
 	gangs.reset()
@@ -180,7 +186,7 @@ func _build_lighting() -> void:
 	var env := _environment
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.tonemap_exposure = 1.0
 	env.tonemap_white = 6.0
@@ -190,6 +196,9 @@ func _build_lighting() -> void:
 	env.glow_strength = 0.62
 	env.glow_bloom = 0.08
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.08
+	env.adjustment_saturation = 1.12
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.72, 0.8, 0.88)
 	env.fog_density = 0.0016
@@ -201,20 +210,25 @@ func _build_lighting() -> void:
 	_update_day_cycle()
 
 
+## Warm, hazy light in the style of early-2000s open-world games.
 func _update_day_cycle() -> void:
 	if not is_instance_valid(_sun) or not is_instance_valid(_sky_material) or not is_instance_valid(_environment):
 		return
 	var daylight := clampf(0.5 + sin(_day_phase) * 0.5, 0.0, 1.0)
 	var twilight := 1.0 - absf(daylight - 0.5) * 2.0
-	_sun.rotation_degrees = Vector3(-8.0 - daylight * 58.0, -35.0 + cos(_day_phase) * 24.0, 0.0)
-	_sun.light_energy = lerpf(0.035, 1.45, pow(daylight, 0.8))
-	_sun.light_color = Color(1.0, 0.88, 0.68).lerp(Color(1.0, 0.48, 0.24), twilight * 0.62)
+	_sun.rotation_degrees = Vector3(-10.0 - daylight * 50.0, -35.0 + cos(_day_phase) * 24.0, 0.0)
+	_sun.light_energy = lerpf(0.05, 1.1, pow(daylight, 0.8))
+	_sun.light_color = Color(1.0, 0.9, 0.68).lerp(Color(1.0, 0.55, 0.25), twilight * 0.55)
 	_sun.shadow_enabled = _shadows and daylight > 0.08
-	_sky_material.sky_top_color = Color(0.012, 0.022, 0.065).lerp(Color(0.18, 0.55, 0.88), daylight)
-	_sky_material.sky_horizon_color = Color(0.045, 0.065, 0.12).lerp(Color(0.78, 0.83, 0.82), daylight)
-	_sky_material.sky_horizon_color = _sky_material.sky_horizon_color.lerp(Color(0.96, 0.48, 0.28), twilight * 0.28)
-	_sky_material.ground_horizon_color = Color(0.025, 0.035, 0.06).lerp(Color(0.66, 0.64, 0.58), daylight)
-	_sky_material.ground_bottom_color = Color(0.008, 0.012, 0.025).lerp(Color(0.23, 0.21, 0.18), daylight)
-	_environment.ambient_light_energy = lerpf(0.22, 0.82, daylight)
-	_environment.fog_light_color = Color(0.035, 0.05, 0.1).lerp(Color(0.72, 0.8, 0.88), daylight)
-	_environment.fog_density = lerpf(0.0026, 0.0012, daylight)
+	var haze := Color(0.08, 0.09, 0.14).lerp(Color(0.52, 0.68, 0.72), daylight)
+	haze = haze.lerp(Color(0.86, 0.6, 0.38), twilight * 0.75)
+	var zenith := Color(0.015, 0.02, 0.06).lerp(Color(0.34, 0.66, 0.86), daylight)
+	_sky_material.sky_top_color = zenith.lerp(Color(0.3, 0.5, 0.48), twilight * 0.6)
+	_sky_material.sky_horizon_color = haze
+	_sky_material.ground_horizon_color = haze
+	_sky_material.ground_bottom_color = haze.darkened(0.6)
+	var ambient := Color(0.3, 0.34, 0.55).lerp(Color(0.66, 0.68, 0.66), daylight)
+	_environment.ambient_light_color = ambient.lerp(Color(0.55, 0.6, 0.42), twilight * 0.6)
+	_environment.ambient_light_energy = lerpf(0.4, 0.5, daylight)
+	_environment.fog_light_color = haze
+	_environment.fog_density = 0.0034
