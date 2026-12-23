@@ -71,6 +71,7 @@ var _parts := {}
 # Plain models exist once in memory and are repeated per chunk with a MultiMesh.
 var _shared := {}
 var _instances := {}
+var _last_frame := 0
 var _textures := {}
 # Anything shorter than this stops being drawn SMALL_RANGE meters away.
 const SMALL_HEIGHT := 2.0
@@ -102,7 +103,8 @@ static func hill_height(x: float, z: float) -> float:
 	return smoothstep(30.0, 240.0, depth) * (26.0 + 12.0 * sin(x * 0.011) + 7.0 * cos(x * 0.027 + depth * 0.019))
 
 
-func _ready() -> void:
+## Builds the city a little per frame, so phones keep responding. `progress` gets 0..1.
+func build(progress: Callable) -> void:
 	_rng.seed = 2026
 	_build_ground()
 	for i in BLOCKS:
@@ -113,24 +115,24 @@ func _ready() -> void:
 			_begin_chunk(center)
 			_build_block(Vector2i(i, j), center)
 			_end_chunk()
-	_build_road_paint()
-	_build_overpass()
-	_build_highway()
-	for i in CITY_HILLS.size():
-		_build_city_hill(i)
-	_build_stadium()
-	_build_skyline()
-	_build_beach()
-	_build_hills()
-	_build_west_park()
-	_build_airport()
-	_build_harbor()
-	_build_pier()
-	_build_mountains()
-	_build_bounds()
-	_build_ground_collider()
+			await _breathe(progress, 0.75 * (i * BLOCKS + j) / (BLOCKS * BLOCKS))
+	var steps: Array[Callable] = [_build_road_paint, _build_overpass, _build_highway,
+		_build_city_hill.bind(0), _build_city_hill.bind(1), _build_stadium, _build_skyline, _build_beach,
+		_build_hills, _build_west_park, _build_airport, _build_harbor, _build_pier, _build_mountains,
+		_build_bounds, _build_ground_collider]
+	for n in steps.size():
+		steps[n].call()
+		await _breathe(progress, 0.75 + 0.25 * (n + 1) / steps.size())
 	# Added last: a body already in the tree is rebuilt on every new shape.
 	add_child(_solids)
+
+
+func _breathe(progress: Callable, done: float) -> void:
+	if Time.get_ticks_msec() - _last_frame < 50:
+		return
+	progress.call(done)
+	await get_tree().process_frame
+	_last_frame = Time.get_ticks_msec()
 
 
 func configure_streaming(target: Node3D) -> void:

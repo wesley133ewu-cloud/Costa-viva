@@ -26,7 +26,7 @@ func _run() -> void:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	# The city builds after the loading screen is on display.
-	for frame in 600:
+	for frame in 3000:
 		if main.get("menu") != null:
 			break
 		await process_frame
@@ -69,6 +69,8 @@ func _run() -> void:
 	await _test_relief(main)
 	await _test_centre(main)
 	await _test_life(main)
+	var Hud := load("res://scripts/hud.gd")
+	_check(Hud.clock(PI / 2.0) == "12:00" and Hud.clock(0.0) == "06:00", "HUD clock follows the sun")
 	print("FAILED: %d" % _failures if _failures else "ALL OK")
 	quit(1 if _failures else 0)
 

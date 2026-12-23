@@ -3,7 +3,6 @@ extends CanvasLayer
 
 const Settings := preload("res://scripts/game_settings.gd")
 
-var _elapsed := 0.0
 var _progress := 0.0
 var _panel: Control
 var _background: GradientTexture2D
@@ -29,14 +28,13 @@ func _ready() -> void:
 	_panel.process_mode = Node.PROCESS_MODE_ALWAYS
 
 
-func _process(delta: float) -> void:
-	_elapsed += delta
-	_progress = minf(_elapsed / 2.8, 1.0)
-	if is_instance_valid(_panel):
-		_panel.queue_redraw()
+func set_progress(value: float) -> void:
+	_progress = value
+	_panel.queue_redraw()
 
 
 func dismiss() -> void:
+	set_progress(1.0)
 	await get_tree().create_timer(0.3, true, false, true).timeout
 	var tween := create_tween()
 	tween.tween_property(_panel, "modulate:a", 0.0, 0.65)

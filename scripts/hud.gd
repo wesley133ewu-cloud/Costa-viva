@@ -1,53 +1,117 @@
-extends PanelContainer
-## Compact exploration HUD: district, movement state and performance.
+extends Control
+## Open-world style HUD with an original look: radar, clock, health and district name.
 
 const Settings := preload("res://scripts/game_settings.gd")
 const City := preload("res://scripts/city.gd")
 
+const RADIUS := 92.0
+const SCALE := 0.9 # Radar pixels per meter.
+
+var main: Node
 var player: CharacterBody3D
 var gangs: Node
-var _title := Label.new()
-var _district := Label.new()
-var _status := Label.new()
+var life: Node
+var _font := FontVariation.new()
+var _district := ""
+var _district_time := 0.0
 
 
 func _ready() -> void:
-	position = Vector2(28, 24)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	custom_minimum_size = Vector2(230, 112)
-
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.025, 0.045, 0.065, 0.82)
-	style.border_color = Color(0.35, 0.68, 0.72, 0.75)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(12)
-	style.set_content_margin_all(14)
-	add_theme_stylebox_override("panel", style)
-
-	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation", 5)
-	add_child(stack)
-
-	_title.text = "COSTA VIVA"
-	_title.add_theme_font_size_override("font_size", 13)
-	_title.add_theme_color_override("font_color", Color(0.48, 0.82, 0.84))
-	stack.add_child(_title)
-
-	_district.add_theme_font_size_override("font_size", 20)
-	_district.add_theme_color_override("font_color", Color(0.96, 0.96, 0.91))
-	stack.add_child(_district)
-
-	_status.add_theme_font_size_override("font_size", 12)
-	_status.add_theme_color_override("font_color", Color(0.72, 0.79, 0.82))
-	stack.add_child(_status)
+	_font.base_font = ThemeDB.fallback_font
+	_font.variation_embolden = 1.1
+	_font.variation_transform = Transform2D(Vector2(0.9, 0), Vector2(0.18, 1), Vector2.ZERO)
 
 
-func _process(_delta: float) -> void:
+## In-game time of day: the sun is highest at 12:00.
+static func clock(day_phase: float) -> String:
+	var minutes := int(fposmod(day_phase / TAU * 1440.0 + 360.0, 1440.0))
+	return "%02d:%02d" % [minutes / 60, minutes % 60]
+
+
+func _process(delta: float) -> void:
+	var district := City.district_name(player.position.z)
 	var turf: String = gangs.turf_at(player.position)
-	_district.text = City.district_name(player.position.z)
-	_title.text = "COSTA VIVA" if turf.is_empty() else "%s %s" % [Settings.t("TERRITÓRIO"), turf.to_upper()]
-	var moving := Vector2(player.velocity.x, player.velocity.z).length() > 0.2
-	var player_controls = player.get("controls")
-	var running: bool = moving and player_controls.is_running()
-	var movement_text := Settings.t("CORRENDO" if running else ("CAMINHANDO" if moving else "PARADO"))
-	_status.text = "%s %d   •   %s   •   %d FPS" % [Settings.t("VIDA"), ceili(player.health), movement_text, Engine.get_frames_per_second()]
+	if not turf.is_empty():
+		district = "%s %s" % [Settings.t("TERRITÓRIO"), turf.to_upper()]
+	if district != _district:
+		_district = district
+		_district_time = 5.0
+	_district_time = maxf(_district_time - delta, 0.0)
+	if visible:
+		queue_redraw()
+
+
+func _draw() -> void:
+	_draw_radar(Vector2(RADIUS + 26, RADIUS + 26))
+	var right := size.x - 30.0
+	_text(Vector2(right, 128), clock(main._day_phase), 46, Color("f1eee2"), true)
+	# Health bar.
+	var bar := Rect2(right - 190, 144, 190, 18)
+	draw_rect(bar.grow(4), Color.BLACK)
+	draw_rect(bar, Color("4a1414"))
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(player.health / 100.0, 0.0, 1.0), bar.size.y)), Color("c4302b"))
+	# Fists: the only weapon so far.
+	var box := Rect2(right - 288, 84, 80, 80)
+	draw_rect(box.grow(4), Color.BLACK)
+	draw_rect(box, Color("8a8f7a"))
+	for i in 4:
+		draw_circle(box.position + Vector2(21 + i * 13, 32), 7.5, Color("e2b48c"))
+	draw_rect(Rect2(box.position + Vector2(14, 33), Vector2(52, 24)), Color("e2b48c"))
+	draw_circle(box.position + Vector2(18, 50), 9, Color("c99a74"))
+	if _district_time > 0.0:
+		var alpha := minf(_district_time, 1.0)
+		_text(Vector2(size.x / 2.0, size.y - 40), _district, 40, Color(0.93, 0.9, 0.78, alpha), false, true)
+	_text(Vector2(26, RADIUS * 2 + 62), "%d FPS" % Engine.get_frames_per_second(), 16, Color("f1eee2"))
+
+
+## Heavy text with a black outline. `at` is the left, right or middle of the baseline.
+func _text(at: Vector2, text: String, font_size: int, color: Color, align_right := false, centred := false) -> void:
+	var width := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	if align_right:
+		at.x -= width
+	elif centred:
+		at.x -= width / 2.0
+	draw_string_outline(_font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, font_size / 4, Color(0, 0, 0, color.a))
+	draw_string(_font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+
+
+## Turns with the camera: streets, people from gangs, traffic and north.
+func _draw_radar(centre: Vector2) -> void:
+	var yaw: float = main.camera_rig.yaw
+	var here := Vector2(player.position.x, player.position.z)
+	var reach := RADIUS / SCALE
+	draw_circle(centre, RADIUS, Color("55664a"))
+	for k in City.BLOCKS + 1:
+		var road := -City.HALF + k * City.PITCH
+		for axis in 2:
+			var away := road - here[axis]
+			if absf(away) >= reach:
+				continue
+			var half := sqrt(reach * reach - away * away)
+			var from := maxf(-half, -City.HALF - here[1 - axis])
+			var to := minf(half, City.HALF - here[1 - axis])
+			if from >= to:
+				continue
+			var a := Vector2(away, from) if axis == 0 else Vector2(from, away)
+			var b := Vector2(away, to) if axis == 0 else Vector2(to, away)
+			draw_line(centre + a.rotated(yaw) * SCALE, centre + b.rotated(yaw) * SCALE, Color("b9b6a8"), City.ROAD * SCALE * 0.55)
+	for car in life.cars:
+		_dot(centre, here, yaw, car.node.position, Color("e8e4d8"), 3.0)
+	for member in gangs.members:
+		_dot(centre, here, yaw, member.body.position, Color("d63a32") if member.hostile else Color("e8c23a"), 4.0)
+	draw_arc(centre, RADIUS + 4, 0, TAU, 72, Color.BLACK, 10.0, true)
+	# The player arrow points where the camera looks.
+	var arrow := PackedVector2Array([centre + Vector2(0, -11), centre + Vector2(8, 9), centre + Vector2(0, 4), centre + Vector2(-8, 9)])
+	draw_colored_polygon(arrow, Color.WHITE)
+	var north := centre + Vector2(0, -RADIUS - 2).rotated(yaw)
+	draw_circle(north, 13, Color.BLACK)
+	_text(north + Vector2(0, 7), "N", 20, Color.WHITE, false, true)
+
+
+func _dot(centre: Vector2, here: Vector2, yaw: float, at: Vector3, color: Color, radius: float) -> void:
+	var offset := (Vector2(at.x, at.z) - here) * SCALE
+	if offset.length() < RADIUS - 6:
+		draw_circle(centre + offset.rotated(yaw), radius + 1.5, Color.BLACK)
+		draw_circle(centre + offset.rotated(yaw), radius, color)

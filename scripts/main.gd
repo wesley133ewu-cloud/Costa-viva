@@ -46,6 +46,7 @@ func _ready() -> void:
 	_build_lighting()
 	city = City.new()
 	add_child(city)
+	await city.build(loading_screen.set_progress)
 
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -59,15 +60,18 @@ func _ready() -> void:
 	player.position = City.SPAWN
 	add_child(player)
 
+	await get_tree().process_frame
 	camera_rig = CameraRig.new()
 	camera_rig.target = player
 	camera_rig.controls = controls
 	add_child(camera_rig)
 	player.camera_rig = camera_rig
 	city.configure_streaming(player)
+	await get_tree().process_frame
 	gangs = Gangs.new()
 	gangs.player = player
 	add_child(gangs)
+	await get_tree().process_frame
 	var life := Life.new()
 	life.name = "Life"
 	life.player = player
@@ -76,11 +80,15 @@ func _ready() -> void:
 	player.punched.connect(gangs.punch)
 	player.knocked_out.connect(_respawn)
 
+	await get_tree().process_frame
 	hud = Hud.new()
 	hud.player = player
 	hud.gangs = gangs
+	hud.main = self
+	hud.life = life
 	layer.add_child(hud)
 
+	await get_tree().process_frame
 	menu = MainMenu.new()
 	menu.main = self
 	layer.add_child(menu)
