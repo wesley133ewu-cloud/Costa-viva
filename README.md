@@ -69,3 +69,6 @@ levam soco; três socos derrubam um membro. Sem vida, o jogador volta ao ponto i
 5. Clima
 6. Missões, economia, propriedades
 7. Carregamento do mapa por blocos para ampliar a cidade
+
+- **Oficina**: entre dirigindo no galpão laranja e toque em **TUNING**.
+- **Mapa** (botão MAPA ou tecla M): toque em um lugar para traçar a rota.

@@ -16,6 +16,7 @@ var sensitivity := 1.0
 var orbiting := false
 var _orbit := 0.0
 var vehicle: CharacterBody3D
+var showcase := false
 var _looked := 0.0
 
 
@@ -84,6 +85,13 @@ func _process(delta: float) -> void:
 		controls.consume_look()
 		return
 	if _intro_active:
+		return
+	if showcase and vehicle:
+		# Slow turn around the car, aimed to its right so the menu does not cover it.
+		yaw = wrapf(yaw + delta * 0.35, -PI, PI)
+		rotation = Vector3(-0.3, yaw, 0.0)
+		_arm.spring_length = 6.5
+		position = vehicle.position + Vector3.UP * 0.9 + Basis(Vector3.UP, yaw).x * 1.7
 		return
 	_arm.spring_length = 7.0 if vehicle else 4.6
 	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")

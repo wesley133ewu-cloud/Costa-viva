@@ -1,9 +1,12 @@
 extends Node3D
 ## Pedestrians and traffic recycled around the player.
-# shortcut: straight lines only (no turning, no traffic lights); add a road graph when missions need routes.
+# shortcut: pedestrians still walk in straight lines and ignore the lights.
 
 const City := preload("res://scripts/city.gd")
 const Hero := preload("res://scripts/hero_model.gd")
+const Roads := preload("res://scripts/roads.gd")
+
+const STOP := 9.5 # Meters before the middle of a crossing.
 
 const PEOPLE := 14
 const CARS := 12
@@ -17,6 +20,8 @@ var city: City
 var people: Array[Dictionary] = []
 var cars: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
+var time := 0.0
+var _lamps: Array[StandardMaterial3D] = []
 
 
 func _ready() -> void:
@@ -60,7 +65,8 @@ func _ready() -> void:
 	for person in people:
 		_place(person, SIDEWALK, false, 8.0)
 	for car in cars:
-		_place(car, LANE, true, 15.0)
+		_place_car(car, 15.0)
+	_build_lights()
 
 
 ## True when `at`, on a street, is inside the grid and clear of hills, stadium and overpass.
@@ -116,33 +122,158 @@ func _physics_process(delta: float) -> void:
 		animation.active = next.distance_to(player.position) < 60.0
 		if animation.current_animation != person.clip:
 			animation.play(person.clip)
+	time += delta
+	for axis in 2:
+		var state := Roads.light(time, axis)
+		_lamps[axis].albedo_color = Color("2ee060") if state == "green" else (Color("f2c21a") if state == "yellow" else Color("e0352b"))
 	for i in cars.size():
-		var car := cars[i]
-		var node: Node3D = car.node
-		var way: Vector3 = car.way
-		if _blocked(i):
+		_drive_car(i, delta)
+
+
+## Right-hand lane position `distance` meters along the street from `a` to `b`.
+static func lane_point(a: Vector2i, b: Vector2i, distance: float) -> Vector3:
+	var way := Vector2(b - a)
+	var at := Roads.node_position(a) + way * distance + way.orthogonal() * -LANE
+	return Vector3(at.x, City.relief(at.x, at.y), at.y)
+
+
+func _place_car(car: Dictionary, closest: float) -> void:
+	var node: Node3D = car.node
+	var near := Vector2i(((Vector2(player.position.x, player.position.z) + Vector2.ONE * City.HALF) / City.PITCH).round())
+	for attempt in 30:
+		var a := near + Vector2i(_rng.randi_range(-1, 1), _rng.randi_range(-1, 1))
+		a = a.clamp(Vector2i.ZERO, Vector2i.ONE * City.BLOCKS)
+		var options := Roads.neighbours(a)
+		if options.is_empty():
 			continue
-		var next: Vector3 = node.position + way * car.speed * delta
-		if next.distance_to(player.position) > KEEP or not open_street(next, way):
-			_place(car, LANE, true, 45.0)
-			continue
-		next.y = City.relief(next.x, next.z)
-		var front := next + way * 1.5
-		var back := next - way * 1.5
-		var pitch := atan2(City.relief(front.x, front.z) - City.relief(back.x, back.z), 3.0)
-		node.transform = Transform3D(Basis(Vector3.UP, atan2(way.x, way.z)) * Basis(Vector3.RIGHT, -pitch), next)
+		var b := options[_rng.randi() % options.size()]
+		var along := _rng.randf_range(STOP, City.PITCH - STOP - 1.0)
+		var at := lane_point(a, b, along)
+		var free := cars.all(func(c): return c == car or c.node.position.distance_to(at) > 10.0)
+		if free and at.distance_to(player.position) > closest and at.distance_to(player.position) < KEEP:
+			car.from = a
+			car.to = b
+			car.along = along
+			car.turn = []
+			car.stuck = 0.0
+			node.position = at
+			node.rotation.y = atan2(b.x - a.x, b.y - a.y)
+			node.visible = true
+			return
+	car.from = Vector2i.ZERO
+	car.to = Vector2i.RIGHT
+	car.along = 0.0
+	car.turn = []
+	car.stuck = 0.0
+	node.visible = false
+	node.position = Vector3(0, -100, 0)
+
+
+## Follows the lane, waits at red lights and turns along a curve at crossings.
+func _drive_car(index: int, delta: float) -> void:
+	var car := cars[index]
+	var node: Node3D = car.node
+	if not node.visible or node.position.distance_to(player.position) > KEEP or car.stuck > 8.0:
+		_place_car(car, 45.0)
+		return
+	if _blocked(index):
+		car.stuck += delta
+		return
+	car.stuck = 0.0
+	var step: float = car.speed * delta
+	var next: Vector3
+	if car.turn.is_empty():
+		var along: float = car.along + step
+		var line := City.PITCH - STOP
+		var axis := 0 if car.from.x == car.to.x else 1
+		if car.along <= line and along >= line:
+			if Roads.light(time, axis) != "green":
+				car.along = line
+				return
+			var options := Roads.neighbours(car.to)
+			if options.size() > 1:
+				options.erase(car.from)
+			var after := options[_rng.randi() % options.size()]
+			var start := lane_point(car.from, car.to, line)
+			var end := lane_point(car.to, after, STOP)
+			var into := Vector3(car.to.x - car.from.x, 0, car.to.y - car.from.y)
+			var out := Vector3(after.x - car.to.x, 0, after.y - car.to.y)
+			var corner := (start + end) / 2.0 if absf(into.dot(out)) > 0.5 else start + into * (end - start).dot(into)
+			if into.dot(out) < -0.5:
+				corner = start + into * 9.0
+			for n in range(1, 9):
+				var t := n / 8.0
+				car.turn.append(start.lerp(corner, t).lerp(corner.lerp(end, t), t))
+			car.from = car.to
+			car.to = after
+			car.along = STOP
+			return
+		car.along = along
+		next = lane_point(car.from, car.to, along)
+	else:
+		next = node.position.move_toward(car.turn[0], step)
+		if next.is_equal_approx(car.turn[0]):
+			car.turn.pop_front()
+	var moved := next - node.position
+	var yaw := atan2(moved.x, moved.z) if Vector2(moved.x, moved.z).length() > 0.001 else node.rotation.y
+	var pitch := atan2(moved.y, Vector2(moved.x, moved.z).length()) if moved.length() > 0.001 else 0.0
+	node.transform = Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -pitch), next)
 
 
 ## Brakes for the player and for cars ahead. Crossing cars yield by index so they never deadlock.
 func _blocked(index: int) -> bool:
-	var at: Vector3 = cars[index].node.position
-	var way: Vector3 = cars[index].way
+	var node: Node3D = cars[index].node
+	var at := node.position
+	var way := Vector3(node.basis.z.x, 0, node.basis.z.z).normalized()
 	if _ahead(at, way, player.position, 8.0):
 		return true
 	for i in cars.size():
-		if i != index and _ahead(at, way, cars[i].node.position, 7.0) and (cars[i].way == way or i < index):
+		var other: Node3D = cars[i].node
+		if i != index and _ahead(at, way, other.position, 7.0) and (way.dot(other.basis.z) > 0.7 or i < index):
 			return true
 	return false
+
+
+## One lamp per approach on every crossing; north-south and east-west each share a material.
+func _build_lights() -> void:
+	var pole := BoxMesh.new()
+	pole.size = Vector3(0.16, 4.2, 0.16)
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color("24262a")
+	pole.material = dark
+	var poles: Array[Transform3D] = []
+	var heads: Array[Array] = [[], []]
+	for y in Roads.SIZE:
+		for x in Roads.SIZE:
+			var node := Vector2i(x, y)
+			for other in Roads.neighbours(node):
+				var into := Vector2(node - other)
+				var at := Roads.node_position(node) - into * (City.ROAD / 2.0 + 0.6) - into.orthogonal() * (City.ROAD / 2.0 + 0.5)
+				var base := Vector3(at.x, City.relief(at.x, at.y), at.y)
+				poles.append(Transform3D(Basis(), base + Vector3(0, 2.1, 0)))
+				heads[0 if node.x == other.x else 1].append(Transform3D(Basis(), base + Vector3(0, 4.4, 0)))
+	_many(pole, poles)
+	for axis in 2:
+		var lamp := BoxMesh.new()
+		lamp.size = Vector3(0.42, 0.6, 0.42)
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		lamp.material = material
+		_lamps.append(material)
+		_many(lamp, heads[axis])
+
+
+func _many(mesh: Mesh, places: Array) -> void:
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = mesh
+	multi.instance_count = places.size()
+	for i in places.size():
+		multi.set_instance_transform(i, places[i])
+	var instance := MultiMeshInstance3D.new()
+	instance.multimesh = multi
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(instance)
 
 
 static func _ahead(at: Vector3, way: Vector3, other: Vector3, reach: float) -> bool:

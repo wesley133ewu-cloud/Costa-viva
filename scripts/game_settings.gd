@@ -6,6 +6,7 @@ const ACTIONS := {
 	"move_left": [KEY_A, "Esquerda"], "move_right": [KEY_D, "Direita"],
 	"run": [KEY_SHIFT, "Correr"], "jump": [KEY_SPACE, "Pular"], "punch": [KEY_F, "Soco"],
 	"interact": [KEY_E, "Entrar/sair do carro"],
+	"map": [KEY_M, "Abrir mapa"],
 }
 const CHOICES := {"quality": 3, "resolution": 3, "textures": 3, "distance": 3}
 const DEFAULTS := {"quality": 2, "resolution": 2, "textures": 2, "distance": 1,
@@ -25,6 +26,8 @@ const ENGLISH := {
 	"Direita": "Right", "Correr": "Run", "Pular": "Jump", "Pressione uma tecla": "Press a key",
 	"Controle: analógicos movem e olham, A pula, B soca, X ou RB correm, Start pausa.":
 		"Gamepad: sticks move and look, A jumps, B punches, X or RB run, Start pauses.",
+	"Abrir mapa": "Open map", "Destino": "Destination", "Cancelar destino": "Clear destination",
+	"Toque no mapa para marcar o destino": "Tap the map to set a destination", "SAIR DA OFICINA": "LEAVE GARAGE",
 	"ENTRAR": "ENTER", "ACELERAR": "GAS", "FREIO/RÉ": "BRAKE", "Entrar/sair do carro": "Enter/leave car",
 	"JOGAR": "PLAY", "CONFIGURAÇÕES": "SETTINGS", "Configurações": "Settings", "Pausa": "Paused",
 	"Continuar": "Resume", "MAPA": "MAP", "Mapa": "Map", "Créditos": "Credits", "Estatísticas": "Statistics",
@@ -113,7 +116,7 @@ static func _apply_input() -> void:
 		"look_up": [JOY_AXIS_RIGHT_Y, -1.0], "look_down": [JOY_AXIS_RIGHT_Y, 1.0],
 		"look_left": [JOY_AXIS_RIGHT_X, -1.0], "look_right": [JOY_AXIS_RIGHT_X, 1.0]}
 	var buttons := {"jump": [JOY_BUTTON_A], "run": [JOY_BUTTON_X, JOY_BUTTON_RIGHT_SHOULDER],
-		"punch": [JOY_BUTTON_B], "interact": [JOY_BUTTON_Y], "pause": [JOY_BUTTON_START]}
+		"punch": [JOY_BUTTON_B], "interact": [JOY_BUTTON_Y], "pause": [JOY_BUTTON_START], "map": [JOY_BUTTON_BACK]}
 	for action in ACTIONS.keys() + ["look_up", "look_down", "look_left", "look_right", "pause"]:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action, 0.2)

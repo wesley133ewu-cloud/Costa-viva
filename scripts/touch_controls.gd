@@ -16,6 +16,8 @@ var _jump := false
 var _punch := false
 var driving := false
 var _use := false
+var _shop := false
+var _can_shop := false
 var _can_use := false
 var _holds := {} # finger -> driving button held by it
 
@@ -67,6 +69,22 @@ func show_use(shown: bool) -> void:
 	if shown != _can_use:
 		_can_use = shown
 		queue_redraw()
+
+
+func consume_shop() -> bool:
+	var shop := _shop or (_can_shop and Input.is_action_just_pressed("punch"))
+	_shop = false
+	return shop
+
+
+func show_shop(shown: bool) -> void:
+	if shown != _can_shop:
+		_can_shop = shown
+		queue_redraw()
+
+
+func _shop_center() -> Vector2:
+	return Vector2(size.x - 90, size.y * 0.4 + 140)
 
 
 func set_driving(value: bool) -> void:
@@ -134,6 +152,8 @@ func _punch_center() -> Vector2:
 func _press(finger: int, at: Vector2) -> void:
 	if _can_use and at.distance_to(_use_center()) <= BUTTON_RADIUS:
 		_use = true
+	elif _can_shop and at.distance_to(_shop_center()) <= BUTTON_RADIUS:
+		_shop = true
 	elif driving:
 		var buttons := _drive_buttons()
 		for name in buttons:
@@ -176,6 +196,8 @@ func _notification(what: int) -> void:
 func _draw() -> void:
 	if _can_use:
 		_draw_button(_use_center(), Settings.t("SAIR" if driving else "ENTRAR"), true)
+	if _can_shop:
+		_draw_button(_shop_center(), "TUNING", true)
 	if driving:
 		var labels := {"left": "<", "right": ">", "gas": "ACELERAR", "brake": "FREIO/RÉ"}
 		var buttons := _drive_buttons()

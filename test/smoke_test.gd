@@ -13,6 +13,8 @@ const Hero := preload("res://scripts/hero_model.gd")
 const Save := preload("res://scripts/save_game.gd")
 const Intro := preload("res://scripts/intro.gd")
 const Drive := preload("res://scripts/drive.gd")
+const Roads := preload("res://scripts/roads.gd")
+const City := preload("res://scripts/city.gd")
 
 
 func _run() -> void:
@@ -74,6 +76,7 @@ func _run() -> void:
 	await _test_life(main)
 	await _test_drive(main)
 	await _test_intro(main)
+	await _test_city_services(main)
 	var Hud := load("res://scripts/hud.gd")
 	_check(Hud.clock(PI / 2.0) == "12:00" and Hud.clock(0.0) == "06:00", "HUD clock follows the sun")
 	print("FAILED: %d" % _failures if _failures else "ALL OK")
@@ -309,6 +312,56 @@ func _test_intro(main: Node) -> void:
 	main.intro.finish()
 	await _frames(2)
 	_check(main.menu.visible and main.camera_rig.camera.current, "skipping the intro opens the menu")
+
+
+func _test_city_services(main: Node) -> void:
+	var path := Roads.route(Vector2(8, 160), Vector2(-250, -250))
+	var on_streets := true
+	for i in range(2, path.size() - 2):
+		var a := path[i]
+		var b := path[i + 1]
+		on_streets = on_streets and (is_equal_approx(a.x, b.x) or is_equal_approx(a.y, b.y))
+	_check(path.size() > 4 and on_streets, "the route follows the streets")
+	_check(Roads.light(0.0, 0) == "green" and Roads.light(0.0, 1) == "red" and Roads.light(10.0, 1) == "green",
+		"crossing streets are never green together")
+	main.menu.resume()
+	main.player.position = Vector3(8.5, 0.3, 160)
+	var positions: Array = main.get_node("Life").cars.map(func(c): return c.node.position)
+	await _frames(400)
+	var moved := 0
+	for i in positions.size():
+		var car: Dictionary = main.get_node("Life").cars[i]
+		moved += int(car.node.position.distance_to(positions[i]) > 3.0)
+	_check(moved >= 4, "traffic keeps moving")
+	main.menu.open_map()
+	await _frames(3)
+	var view = main.menu._list.get_child(0)
+	view.pick(view.to_map(Vector2(City.GARAGE_CENTER.x, City.GARAGE_CENTER.z)))
+	_check(main.gps.active and main.gps.label == "Oficina" and main.gps.distance > 50.0, "tapping a place on the map plots a route")
+	main.menu.resume()
+	main.player.position = City.GARAGE_CENTER + Vector3(0, 0.3, 0)
+	await _frames(40)
+	_check(not main.gps.active, "the route ends on arrival")
+	main.drive.restore({"model": City.CARS[0], "tune": {}, "x": City.GARAGE_CENTER.x - 2.0, "y": 0.2, "z": City.GARAGE_CENTER.z, "yaw": 0.0})
+	await _frames(5)
+	main.controls._use = true
+	await _frames(20)
+	_check(main.drive.car != null and City.in_garage(main.drive.car.position), "a car fits in the garage")
+	main.tuning.open_shop()
+	main.tuning.change("paint")
+	main.tuning.change("spoiler")
+	main.tuning.change("engine")
+	await _frames(3)
+	_check(main.tuning.open and main.drive.car.get_meta("tune").paint == 1, "the garage changes the car")
+	main.tuning.close()
+	main.menu.save()
+	var saved := Save.read(main.menu.slot)
+	_check(saved.car.tune.spoiler == 1.0, "tuning is saved")
+	main.menu.load_slot(main.menu.slot)
+	await _frames(5)
+	_check(main.drive.snapshot().tune.paint == 1.0, "tuning is restored")
+	main.drive.restore({"model": "nada", "tune": 3})
+	_check(main.drive.snapshot().model == City.CARS[0], "a broken saved car is ignored")
 
 
 func _layout() -> void:

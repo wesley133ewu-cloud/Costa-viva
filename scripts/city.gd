@@ -16,6 +16,8 @@ const SPAWN := Vector3(8.5, 0.2, 160.0)
 const PARK := Vector2i(5, 8)
 const GAS := Vector2i(3, 8)
 const PARKING := Vector2i(3, 6)
+const GARAGE := Vector2i(7, 8)
+const GARAGE_CENTER := Vector3(96, 0, 160)
 const COURTS: Array[Vector2i] = [Vector2i(2, 9), Vector2i(8, 2)]
 ## Elevated highway along one avenue, high enough to walk and drive under.
 const OVERPASS_X := 2.0 * PITCH
@@ -69,6 +71,8 @@ var _stream_timer := 0.0
 var houses: Array[Dictionary] = []
 ## Every parked car, so the player can take it: instance in the chunk's MultiMesh plus its collider.
 var parked: Array[Dictionary] = []
+## Shops by name, for the map.
+var shops: Array[Dictionary] = []
 # Tall original peak in the northern range, drivable (about 35 degrees at most).
 const PEAK := Vector2(190.0, 215.0) # x, meters north of the grid
 const PEAK_RADIUS := 170.0
@@ -263,6 +267,9 @@ func _build_block(cell: Vector2i, center: Vector3) -> void:
 					_quad("stucco", [b, b + Vector3(0, CURB, 0), a + Vector3(0, CURB, 0), a], Rect2(0, 0, 0.5, 0.1), Color("b0a997"), true)
 	else:
 		_box("sidewalk", center + Vector3(0, CURB / 2, 0), Vector3(BLOCK, CURB, BLOCK), Color.WHITE, true)
+	if cell == GARAGE:
+		_build_garage(center)
+		return
 	if residential:
 		var yard := "grass"
 		_floor(yard, center + Vector3(0, CURB + 0.01, 0), Vector2(BLOCK - 6, BLOCK - 6))
@@ -519,6 +526,7 @@ func _hip(base: float, size: Vector2, rise: float, color: Color) -> void:
 
 
 func _shop(at: Vector3, turn: float) -> void:
+	shops.append({"at": Vector2(at.x, at.z), "name": SHOPS[shops.size() % SHOPS.size()]})
 	_xf = Transform3D(Basis(Vector3.UP, turn), _lifted(at))
 	var color: Color = PASTEL[_rng.randi() % PASTEL.size()]
 	var model: String = ["2Story_Wide", "2Story_Wide_2Doors"][_rng.randi() % 2]
@@ -635,6 +643,53 @@ func _build_street_props(cell: Vector2i, center: Vector3) -> void:
 		_prop("dumpster", center + Vector3(edge - 1.4, CURB, -12), -PI / 2.0, 4.0, true)
 	if _rng.randf() < 0.45:
 		_car(Vector3(center.x + BLOCK / 2.0 + 1.3, 0, center.z + _rng.randf_range(-18, 18)), 0.0)
+
+
+static func in_garage(at: Vector3) -> bool:
+	return absf(at.x - GARAGE_CENTER.x) < 20.0 and absf(at.z - GARAGE_CENTER.z) < 18.0
+
+
+## Open-fronted workshop facing the avenue to the west, with room to drive in.
+func _build_garage(center: Vector3) -> void:
+	var y := CURB
+	_floor("asphalt", center + Vector3(0, y + 0.02, 0), Vector2(BLOCK - 2, BLOCK - 2), Color(1.1, 1.1, 1.1))
+	var wall := Color("c8b59a")
+	_box("brick", center + Vector3(18, y + 3.5, 0), Vector3(0.6, 7, 34), Color.WHITE, true)
+	for z in [-17.0, 17.0]:
+		_box("stucco", center + Vector3(6, y + 3.5, z), Vector3(24, 7, 0.6), wall, true)
+	_box("roof", center + Vector3(6, y + 7.3, 0), Vector3(25, 0.5, 35.5), Color("7a6a5c"))
+	_box("paint", center + Vector3(-6, y + 6.6, 0), Vector3(0.5, 1.8, 35), Color("20242c"))
+	for z in [-17.0, -6.0, 6.0, 17.0]:
+		_box("paint", center + Vector3(-6, y + 3.0, z), Vector3(0.45, 6, 0.45), Color("ee8a2e"), true)
+	_xf = Transform3D(Basis(Vector3.UP, -PI / 2), center + Vector3(-6.4, y, 0))
+	_label("OFICINA COSTA TUNING", Vector3(0, 6.6, 0), 0.02)
+	_xf = Transform3D.IDENTITY
+	# Ceiling lamps.
+	for z in [-11.0, 0.0, 11.0]:
+		for x in [0.0, 10.0]:
+			_box("paint", center + Vector3(x, y + 6.95, z), Vector3(4, 0.12, 0.5), Color(2.2, 2.1, 1.8))
+	# Two lifts along the back wall, one holding a car.
+	for z in [-11.0, 11.0]:
+		var height := 1.9 if z < 0.0 else 0.25
+		for dz in [-1.7, 1.7]:
+			_box("paint", center + Vector3(13, y + 1.7, z + dz), Vector3(0.35, 3.4, 0.35), Color("c4302b"), true)
+			_box("paint", center + Vector3(13, y + height, z + dz * 0.55), Vector3(3.6, 0.14, 0.5), Color("3b3d40"))
+	_xf = Transform3D(Basis(Vector3.UP, -PI / 2), center + Vector3(13, y + 2.0, -11))
+	_model(_car_file(CARS[1]), Vector3.ZERO, 1.0, {}, "car")
+	_xf = Transform3D.IDENTITY
+	# Paint booth in the corner, tool chests and tyres.
+	for z in [-3.0, 3.0]:
+		_box("paint", center + Vector3(15, y + 1.8, z), Vector3(5.5, 3.6, 0.15), Color("dfe6ea"), true)
+	_box("paint", center + Vector3(15, y + 3.7, 0), Vector3(5.5, 0.12, 6.2), Color("dfe6ea"))
+	for i in 5:
+		_box("paint", center + Vector3(16.8, y + 0.5, -8.0 + i * 0.9) if i < 3 else center + Vector3(3 + i, y + 0.5, 16.0),
+			Vector3(0.8, 1.0, 0.8), PAINT[i % PAINT.size()], true)
+	for i in 4:
+		for level in 3:
+			_box("paint", center + Vector3(-2 + i * 1.1, y + 0.16 + level * 0.3, -16.0), Vector3(0.8, 0.26, 0.8), Color("15151a"))
+	# Parking bays out front.
+	for z in range(-18, 19, 6):
+		_floor("paint", center + Vector3(-18, y + 0.04, z), Vector2(6, 0.14), Color("e8e4d4"))
 
 
 func _build_court(center: Vector3) -> void:

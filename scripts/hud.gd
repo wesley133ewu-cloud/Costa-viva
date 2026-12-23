@@ -3,6 +3,7 @@ extends Control
 
 const Settings := preload("res://scripts/game_settings.gd")
 const City := preload("res://scripts/city.gd")
+const Roads := preload("res://scripts/roads.gd")
 
 const RADIUS := 92.0
 const SCALE := 0.9 # Radar pixels per meter.
@@ -35,6 +36,9 @@ func _process(delta: float) -> void:
 	var turf: String = gangs.turf_at(player.position)
 	if not turf.is_empty():
 		district = "%s %s" % [Settings.t("TERRITÓRIO"), turf.to_upper()]
+	var street := Roads.street_name(player.position)
+	if turf.is_empty() and not street.is_empty():
+		district = "%s - %s" % [street, district]
 	if district != _district:
 		_district = district
 		_district_time = 5.0
@@ -63,6 +67,8 @@ func _draw() -> void:
 	if _district_time > 0.0:
 		var alpha := minf(_district_time, 1.0)
 		_text(Vector2(size.x / 2.0, size.y - 40), _district, 40, Color(0.93, 0.9, 0.78, alpha), false, true)
+	if main.gps.active:
+		_text(Vector2(26, RADIUS * 2 + 92), "%s  %d m" % [main.gps.label, int(main.gps.distance)], 24, main.gps.COLOR)
 	if main.drive.car:
 		_text(Vector2(right, 210), "%d km/h" % int(absf(main.drive.speed) * 3.6), 40, Color("f4e7cd"), true)
 	_text(Vector2(26, RADIUS * 2 + 62), "%d FPS" % Engine.get_frames_per_second(), 16, Color("f1eee2"))
@@ -99,6 +105,22 @@ func _draw_radar(centre: Vector2) -> void:
 			var a := Vector2(away, from) if axis == 0 else Vector2(from, away)
 			var b := Vector2(away, to) if axis == 0 else Vector2(to, away)
 			draw_line(centre + a.rotated(yaw) * SCALE, centre + b.rotated(yaw) * SCALE, Color("b9b6a8"), City.ROAD * SCALE * 0.55)
+	var path: PackedVector2Array = main.gps.route
+	for i in range(1, path.size()):
+		var a := ((path[i - 1] - here) * SCALE).rotated(yaw)
+		var b := ((path[i] - here) * SCALE).rotated(yaw)
+		var inside := Geometry2D.segment_intersects_circle(a, b, Vector2.ZERO, RADIUS - 4)
+		if a.length() > RADIUS - 4:
+			if inside < 0.0:
+				continue
+			a = a.lerp(b, inside)
+		if b.length() > RADIUS - 4:
+			b = b.lerp(a, maxf(Geometry2D.segment_intersects_circle(b, a, Vector2.ZERO, RADIUS - 4), 0.0))
+		draw_line(centre + a, centre + b, main.gps.COLOR, 4.0)
+	if main.gps.active:
+		var goal: Vector2 = ((main.gps.target - here) * SCALE).rotated(yaw).limit_length(RADIUS - 8)
+		draw_circle(centre + goal, 7, Color.BLACK)
+		draw_circle(centre + goal, 5, main.gps.COLOR)
 	for car in life.cars:
 		_dot(centre, here, yaw, car.node.position, Color("e8e4d8"), 3.0)
 	for member in gangs.members:

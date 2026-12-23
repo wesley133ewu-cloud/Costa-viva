@@ -1,8 +1,9 @@
 extends Node3D
 ## Entering, driving and leaving cars: parked ones, traffic and the ones the player left behind.
-# shortcut: arcade handling on two spheres, wheels do not spin; use VehicleBody3D when the cars have separate wheels.
+# shortcut: arcade handling on two spheres, wheels do not spin or steer yet.
 
 const City := preload("res://scripts/city.gd")
+const CarModel := preload("res://scripts/car_model.gd")
 
 const REACH := 3.6
 const TOP_SPEED := 28.0
@@ -23,10 +24,12 @@ var controls: Control
 var car: CharacterBody3D
 var speed := 0.0
 var active := true
+var tuning: CanvasLayer
 var _cars: Array[CharacterBody3D] = [] # Every car the player has touched, oldest first.
 var _taken: Array[Dictionary] = []
 var _hidden_traffic: Array[Dictionary] = []
 var _entering := 0.0
+var _last: CharacterBody3D
 
 
 ## New speed for a throttle of -1..1 (negative brakes, then reverses).
@@ -44,6 +47,10 @@ func _process(_delta: float) -> void:
 	var wanted: bool = controls.consume_use()
 	var found := {} if car or not active else _nearest()
 	controls.show_use(car != null or not found.is_empty())
+	controls.show_shop(active and car != null and City.in_garage(car.position) and absf(speed) < 3.0)
+	if controls.consume_shop() and tuning:
+		tuning.open_shop()
+		return
 	if not active or not wanted or _entering > 0.0:
 		return
 	if car:
@@ -95,6 +102,7 @@ func enter(found: Dictionary) -> void:
 		node.position.y = -100.0
 		_hidden_traffic.append(traffic)
 	_cars.append(car)
+	_last = car
 	while _cars.size() > KEPT:
 		_cars.pop_front().queue_free()
 	speed = 0.0
@@ -120,8 +128,11 @@ func leave() -> void:
 
 ## Back to the untouched city, for a new game, a loaded save or a knock-out.
 func reset() -> void:
+	if tuning:
+		tuning.close()
 	if car:
 		leave()
+	_last = null
 	for other in _cars:
 		other.queue_free()
 	_cars.clear()
@@ -133,6 +144,25 @@ func reset() -> void:
 		traffic.node.process_mode = Node.PROCESS_MODE_INHERIT
 		life.cars.append(traffic)
 	_hidden_traffic.clear()
+
+
+## The last car used, with its tuning, for the save file.
+func snapshot() -> Dictionary:
+	if _last == null or not is_instance_valid(_last):
+		return {}
+	return {"model": _last.get_child(0).get_meta("car"), "tune": _last.get_meta("tune"),
+		"x": _last.position.x, "y": _last.position.y, "z": _last.position.z, "yaw": _last.rotation.y}
+
+
+## Puts the saved car back where it was left. Ignores anything odd in the file.
+func restore(saved: Variant) -> void:
+	if not saved is Dictionary or not saved.get("model") in City.CARS or not saved.get("tune") is Dictionary:
+		return
+	for key in ["x", "y", "z", "yaw"]:
+		if not saved.get(key) is float or not is_finite(saved[key]):
+			return
+	_last = _make(saved.model, Vector3(saved.x, saved.y, saved.z), saved.yaw, saved.tune.duplicate())
+	_cars.append(_last)
 
 
 ## Driver side first, then the other side, behind, and the roof as a last resort.
@@ -165,14 +195,13 @@ func _show_instance(spot: Dictionary, shown: bool) -> void:
 			child.multimesh.set_instance_transform(spot.index, place)
 
 
-func _make(model_name: String, at: Vector3, yaw: float) -> CharacterBody3D:
+func _make(model_name: String, at: Vector3, yaw: float, tune := {}) -> CharacterBody3D:
 	var body := CharacterBody3D.new()
 	body.floor_max_angle = deg_to_rad(50.0)
 	body.floor_snap_length = 0.6
 	body.floor_constant_speed = true
-	var model := MeshInstance3D.new()
-	model.mesh = city.car_mesh(model_name)
-	body.add_child(model)
+	body.add_child(CarModel.build(model_name, tune))
+	body.set_meta("tune", tune)
 	for z in [-1.25, 1.25]:
 		var sphere := SphereShape3D.new()
 		sphere.radius = 0.75
@@ -192,10 +221,14 @@ func _physics_process(delta: float) -> void:
 	_entering = maxf(_entering - delta, 0.0)
 	var input: Vector2 = Vector2.ZERO if _entering > 0.0 else controls.get_drive()
 	var on_street := absf(car.position.x) < City.HALF and absf(car.position.z) < City.HALF
-	speed = next_speed(speed, input.y, TOP_SPEED if on_street else OFF_ROAD_SPEED, delta)
+	var tune: Dictionary = car.get_meta("tune")
+	var power := 1.0 + 0.12 * CarModel.value(tune, "engine")
+	var control := 1.0 + 0.12 * CarModel.value(tune, "handling")
+	var throttle := input.y * (power if input.y > 0.0 else control)
+	speed = next_speed(speed, throttle, (TOP_SPEED if on_street else OFF_ROAD_SPEED) * power, delta)
 	# No turning while standing still; calmer steering at high speed.
 	var grip := clampf(speed / 7.0, -1.0, 1.0) / (1.0 + absf(speed) / 30.0)
-	car.rotation.y -= input.x * TURN_RATE * grip * delta
+	car.rotation.y -= input.x * TURN_RATE * control * grip * delta
 	var forward := car.basis.z
 	var fall := -1.0 if car.is_on_floor() else car.velocity.y - GRAVITY * delta
 	car.velocity = Vector3(forward.x * speed, fall, forward.z * speed)

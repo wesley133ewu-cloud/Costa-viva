@@ -15,6 +15,8 @@ const MainMenu := preload("res://scripts/main_menu.gd")
 const LoadingScreen := preload("res://scripts/loading_screen.gd")
 const Drive := preload("res://scripts/drive.gd")
 const Intro := preload("res://scripts/intro.gd")
+const Gps := preload("res://scripts/gps.gd")
+const Tuning := preload("res://scripts/tuning.gd")
 
 const MAP_VERSION := 2.0
 
@@ -28,6 +30,8 @@ var loading_screen: CanvasLayer
 var audio: GameAudio
 var hud: Control
 var drive: Drive
+var gps: Gps
+var tuning: Tuning
 var intro: Intro
 var _shadows := true
 var _last_position := Vector3.ZERO
@@ -91,6 +95,9 @@ func _ready() -> void:
 	drive.life = life
 	drive.controls = controls
 	add_child(drive)
+	gps = Gps.new()
+	gps.player = player
+	add_child(gps)
 
 	await get_tree().process_frame
 	hud = Hud.new()
@@ -104,6 +111,10 @@ func _ready() -> void:
 	menu = MainMenu.new()
 	menu.main = self
 	layer.add_child(menu)
+	tuning = Tuning.new()
+	tuning.main = self
+	add_child(tuning)
+	drive.tuning = tuning
 	apply_settings()
 	audio.music.play()
 	if Intro.enabled:
@@ -162,10 +173,13 @@ func capture(data: Dictionary) -> void:
 	data.yaw = camera_rig.yaw
 	data.day_phase = _day_phase
 	data.map = MAP_VERSION
+	data.car = drive.snapshot()
 
 
 func restore(data: Dictionary) -> void:
 	drive.reset()
+	gps.cancel()
+	drive.restore(data.get("car"))
 	player.position = Vector3(data.x, data.y, data.z)
 	# Saves from the old city could land inside a new building.
 	if data.get("map") != MAP_VERSION:
