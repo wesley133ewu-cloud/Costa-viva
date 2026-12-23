@@ -14,7 +14,7 @@ const HALF := BLOCKS * PITCH / 2.0
 const CURB := 0.12
 const SPAWN := Vector3(8.5, 0.2, 160.0)
 const PARK := Vector2i(5, 8)
-const GAS := Vector2i(7, 7)
+const GAS := Vector2i(3, 8)
 const PARKING := Vector2i(3, 6)
 const COURTS: Array[Vector2i] = [Vector2i(2, 9), Vector2i(8, 2)]
 ## Elevated highway along one avenue, high enough to walk and drive under.
@@ -64,6 +64,13 @@ var _stream_timer := 0.0
 ## Transform and size of every street house, for tests.
 var houses: Array[Dictionary] = []
 var _parts := {}
+var _ground_faces := PackedVector3Array()
+# Bumps as (x, z, radius), with their heights.
+const BUMPS: Array[Vector3] = [Vector3(-24, -24, 150), Vector3(40, 56, 80), Vector3(-70, -110, 80)]
+const BUMP_HEIGHTS: Array[float] = [22.0, 10.0, 8.0]
+# Flat outside this: spawn to the south, highway to the north, city hill to the west, overpass to the east.
+const RELIEF := Rect2(-128, -180, 232, 308)
+const CELL := 2.0
 
 
 static func district_name(z: float) -> String:
@@ -111,6 +118,7 @@ func _ready() -> void:
 	_build_pier()
 	_build_mountains()
 	_build_bounds()
+	_build_ground_collider()
 
 
 func configure_streaming(target: Node3D) -> void:
@@ -132,6 +140,68 @@ func _update_streaming() -> void:
 	for chunk in _chunks:
 		var center: Vector3 = chunk.get_meta("center")
 		chunk.visible = center.distance_to(camera.global_position) - STREAM_CHUNK_HALF < stream_distance
+
+
+## Height of the streets in the city centre.
+static func relief(x: float, z: float) -> float:
+	var end := RELIEF.end
+	var mask := smoothstep(RELIEF.position.x, RELIEF.position.x + 56.0, x) * (1.0 - smoothstep(end.x - 56.0, end.x, x)) \
+		* smoothstep(RELIEF.position.y, RELIEF.position.y + 56.0, z) * (1.0 - smoothstep(end.y - 56.0, end.y, z))
+	if mask <= 0.0:
+		return 0.0
+	var height := 0.0
+	for i in BUMPS.size():
+		var d := Vector2(x - BUMPS[i].x, z - BUMPS[i].y).length() / BUMPS[i].z
+		if d < 1.0:
+			height += BUMP_HEIGHTS[i] * (0.5 + 0.5 * cos(PI * d))
+	return height * mask
+
+
+static func _lifted(at: Vector3) -> Vector3:
+	return at + Vector3(0, relief(at.x, at.z), 0)
+
+
+## A flat ground layer bent over the relief. `solid` also makes it walkable.
+func _drape(key: String, rect: Rect2, y: float, color: Color, solid := false) -> void:
+	var hilly := rect.intersects(RELIEF)
+	var longest := maxf(rect.size.x, rect.size.y)
+	if hilly and longest > CELL:
+		var half := rect.size * (Vector2(0.5, 1.0) if rect.size.x >= rect.size.y else Vector2(1.0, 0.5))
+		# Cut on the CELL grid so stacked layers bend at the same places.
+		var axis := 0 if rect.size.x >= rect.size.y else 1
+		var cut := snappedf(rect.position[axis] + rect.size[axis] / 2.0, CELL)
+		if cut > rect.position[axis] + 0.01 and cut < rect.end[axis] - 0.01:
+			half[axis] = cut - rect.position[axis]
+		var other := Vector2(rect.position.x + (half.x if axis == 0 else 0.0), rect.position.y + (half.y if axis == 1 else 0.0))
+		var rest := rect.size
+		rest[axis] -= half[axis]
+		_drape(key, Rect2(rect.position, half), y, color, solid)
+		_drape(key, Rect2(other, rest), y, color, solid)
+		return
+	var a := rect.position
+	var b := rect.end
+	var corners := [Vector3(a.x, y, b.y), Vector3(a.x, y, a.y), Vector3(b.x, y, a.y), Vector3(b.x, y, b.y)]
+	if hilly:
+		corners = corners.map(_lifted)
+	_quad(key, corners, Rect2(rect.position / 4.0, rect.size / 4.0), color, true)
+	if solid and hilly:
+		for i in [0, 1, 2, 0, 2, 3]:
+			_ground_faces.append(corners[i])
+
+
+func _build_ground_collider() -> void:
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	shape.set_faces(_ground_faces)
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	_solids.add_child(collider)
+
+
+## Stone base under a building standing on a slope. `_xf` is the building.
+func _foundation(size: Vector2) -> void:
+	if _xf.origin.y > 0.5:
+		_box("brick", Vector3(0, -3.0, 0), Vector3(size.x, 6.0, size.y), Color("b8ab97"), true)
 
 
 ## True for blocks covered by a hill or the stadium.
@@ -157,7 +227,19 @@ func _build_block(cell: Vector2i, center: Vector3) -> void:
 	var half := BLOCK / 2.0
 	var residential := cell.y >= 8 or cell.y <= 3
 	var downtown := cell.x >= 4 and cell.x <= 7 and not residential
-	_box("sidewalk", center + Vector3(0, CURB / 2, 0), Vector3(BLOCK, CURB, BLOCK), Color.WHITE, true)
+	var block := Rect2(center.x - half, center.z - half, BLOCK, BLOCK)
+	if block.intersects(RELIEF):
+		_drape("sidewalk", block, CURB, Color.WHITE, true)
+		for n in int(BLOCK / CELL):
+			var from := -half + n * CELL
+			for side in [-half, half]:
+				for edge in [[Vector3(from, 0, side), Vector3(from + CELL, 0, side)], [Vector3(side, 0, from), Vector3(side, 0, from + CELL)]]:
+					var a := _lifted(center + edge[0])
+					var b := _lifted(center + edge[1])
+					_quad("stucco", [a, a + Vector3(0, CURB, 0), b + Vector3(0, CURB, 0), b], Rect2(0, 0, 0.5, 0.1), Color("b0a997"), true)
+					_quad("stucco", [b, b + Vector3(0, CURB, 0), a + Vector3(0, CURB, 0), a], Rect2(0, 0, 0.5, 0.1), Color("b0a997"), true)
+	else:
+		_box("sidewalk", center + Vector3(0, CURB / 2, 0), Vector3(BLOCK, CURB, BLOCK), Color.WHITE, true)
 	if residential:
 		var yard := "grass"
 		_floor(yard, center + Vector3(0, CURB + 0.01, 0), Vector2(BLOCK - 6, BLOCK - 6))
@@ -204,23 +286,25 @@ func _build_block(cell: Vector2i, center: Vector3) -> void:
 
 ## A house with yard, fence and sometimes a parked car. Faces local +z.
 func _lot(at: Vector3, turn: float, poor: bool) -> void:
-	_xf = Transform3D(Basis(Vector3.UP, turn), at)
+	_xf = Transform3D(Basis(Vector3.UP, turn), _lifted(at))
 	var size := _house(poor)
+	_foundation(size)
 	houses.append({"at": _xf, "size": size})
 	var front := size.y / 2.0 + 4.2
 	for x in [-5.0, 5.0]:
 		if _rng.randf() < 0.75:
-			_panel("chain", Vector3(x, 0.6, front), Vector2(5.0, 1.2), Color.WHITE)
+			_panel("chain", _on_slope(Vector3(x, 0.6, front)), Vector2(5.0, 1.2), Color.WHITE)
 	for x in [-6.0, -3.6, 3.8]:
 		if _rng.randf() < 0.4:
-			_cross("bush", Vector3(x, 0, front - _rng.randf_range(0.8, 2.6)), Vector2(1.6, 1.3))
+			_cross("bush", _on_slope(Vector3(x, 0, front - _rng.randf_range(0.8, 2.6))), Vector2(1.6, 1.3))
 	for x in [-7.0, -2.8, 3.0, 6.4]:
 		if _rng.randf() < 0.45:
 			var plant: String = ["Plant_1", "Plant_3", "Bush_1"][_rng.randi() % 3]
 			var file := "quaternius/%s.glb" % plant
 			var tall: float = _load_model(file).box.size.y
-			_model(file, Vector3(x, 0, front - _rng.randf_range(0.6, 1.4)), _rng.randf_range(0.9, 1.4) / tall)
+			_model(file, _on_slope(Vector3(x, 0, front - _rng.randf_range(0.6, 1.4))), _rng.randf_range(0.9, 1.4) / tall)
 	var yard := _xf
+	yard.origin.y = at.y
 	_xf = Transform3D.IDENTITY
 	if _rng.randf() < 0.3:
 		_plant(yard * Vector3(7.2, 0, -3.0))
@@ -228,14 +312,20 @@ func _lot(at: Vector3, turn: float, poor: bool) -> void:
 		_car(yard * Vector3(-7.0, 0, 2.5), turn + _rng.randf_range(-0.15, 0.15))
 
 
+## Moves a yard item (in `_xf` space) from the house floor down to the ground under it.
+func _on_slope(local: Vector3) -> Vector3:
+	var world := _xf * local
+	return local + Vector3(0, relief(world.x, world.z) - relief(_xf.origin.x, _xf.origin.z), 0)
+
+
 func _empty_lot(at: Vector3) -> void:
 	_floor("dirt", at + Vector3(0, 0.03, 0), Vector2(13, 14))
 	for i in 4:
 		var spot := at + Vector3(_rng.randf_range(-5, 5), 0, _rng.randf_range(-5, 5))
-		_cross_world("bush", spot, Vector2(1.8, 1.4))
+		_cross_world("bush", _lifted(spot), Vector2(1.8, 1.4))
 	if _rng.randf() < 0.6:
 		_car(at, _rng.randf_range(0, TAU))
-	_panel("chain", at + Vector3(0, 0.8, -7), Vector2(12, 1.6), Color.WHITE)
+	_panel("chain", _lifted(at + Vector3(0, 0.8, -7)), Vector2(12, 1.6), Color.WHITE)
 
 
 ## Places a house model at `_xf` and returns its footprint (width, depth).
@@ -349,10 +439,11 @@ func _hip(base: float, size: Vector2, rise: float, color: Color) -> void:
 
 
 func _shop(at: Vector3, turn: float) -> void:
-	_xf = Transform3D(Basis(Vector3.UP, turn), at)
+	_xf = Transform3D(Basis(Vector3.UP, turn), _lifted(at))
 	var color: Color = PASTEL[_rng.randi() % PASTEL.size()]
 	var model: String = ["2Story_Wide", "2Story_Wide_2Doors"][_rng.randi() % 2]
 	var size := _building(model, 4.0 if model == "2Story_Wide" else 3.0, color)
+	_foundation(size)
 	var awning: Color = PAINT[_rng.randi() % PAINT.size()]
 	_box("paint", Vector3(0, 3.6, size.y / 2.0), Vector3(size.x * 0.9, 0.2, 1.2), awning)
 	_label(SHOPS[_rng.randi() % SHOPS.size()], Vector3(0, 4.1, size.y / 2.0 + 0.65), 0.011)
@@ -360,9 +451,10 @@ func _shop(at: Vector3, turn: float) -> void:
 
 
 func _tower(at: Vector3) -> void:
-	_xf = Transform3D(Basis(Vector3.UP, _rng.randi() % 4 * PI / 2.0), at)
+	_xf = Transform3D(Basis(Vector3.UP, _rng.randi() % 4 * PI / 2.0), _lifted(at))
 	var color: Color = [Color("c9c2b2"), Color("a9b4bc"), Color("c79a78"), Color("8f9a92")][_rng.randi() % 4]
-	_building(["4Story", "4Story_Center", "6Story_Stack", "6Story_Stack"][_rng.randi() % 4], _rng.randf_range(4.5, 6.0), color)
+	var size := _building(["4Story", "4Story_Center", "6Story_Stack", "6Story_Stack"][_rng.randi() % 4], _rng.randf_range(4.5, 6.0), color)
+	_foundation(size)
 	_xf = Transform3D.IDENTITY
 
 
@@ -381,6 +473,15 @@ func _build_park(center: Vector3) -> void:
 		_xf = Transform3D.IDENTITY
 	_xf = Transform3D(Basis(), center)
 	_label("PRAÇA MARÉ", Vector3(0, 3.0, -21.5), 0.012)
+	_xf = Transform3D.IDENTITY
+
+
+## A KayKit street object standing on the ground at `at`.
+func _prop(model: String, at: Vector3, turn: float, size: float, solid := false) -> void:
+	_xf = Transform3D(Basis(Vector3.UP, turn), _lifted(at))
+	var box := _model("kaykit/%s.gltf" % model, Vector3.ZERO, size, {}, "kaykit")
+	if solid:
+		_collide(Vector3(0, box.y / 2.0, 0), Vector3(minf(box.x, 1.6), box.y, minf(box.z, 1.6)))
 	_xf = Transform3D.IDENTITY
 
 
@@ -415,15 +516,24 @@ func _build_street_props(cell: Vector2i, center: Vector3) -> void:
 	var wood := Color("5a4330")
 	# Power poles and wires along the west sidewalk.
 	for z in [-16.0, 16.0]:
-		var pole := center + Vector3(-edge, 0, z)
+		var pole := _lifted(center + Vector3(-edge, 0, z))
 		_box("fence", pole + Vector3(0, 4.5, 0), Vector3(0.28, 9, 0.28), wood, true)
 		_box("fence", pole + Vector3(0, 8.6, 0), Vector3(1.8, 0.14, 0.14), wood)
 	for x in [-0.7, 0.7]:
-		_box("paint", center + Vector3(-edge + x, 8.7, 0), Vector3(0.03, 0.03, PITCH), Color("17171a"))
-	_xf = Transform3D(Basis(Vector3.UP, -PI / 2.0), center + Vector3(edge, 0, 8))
-	var lamp := _model("kaykit/streetlight.gltf", Vector3.ZERO, 6.0, {}, "kaykit")
-	_collide(Vector3(0, lamp.y / 2.0, 0), Vector3(0.3, lamp.y, 0.3))
-	_xf = Transform3D.IDENTITY
+		for n in 8:
+			var z := -PITCH / 2.0 + n * PITCH / 8.0
+			_beam("paint", _lifted(center + Vector3(-edge + x, 8.7, z)),
+				_lifted(center + Vector3(-edge + x, 8.7, z + PITCH / 8.0)), 0.04, Color("17171a"))
+	_prop("streetlight", center + Vector3(edge, 0, 8), -PI / 2.0, 6.0, true)
+	# Street furniture and junk.
+	_prop("trafficlight_A", center + Vector3(edge, CURB, edge), PI, 6.0, true)
+	_prop("firehydrant", center + Vector3(-edge + 0.4, CURB, _rng.randf_range(-12, 12)), 0.0, 5.0)
+	for i in _rng.randi_range(2, 5):
+		var model: String = ["trash_A", "trash_B", "box_A", "box_B", "bench"][_rng.randi() % 5]
+		var side := -1.0 if _rng.randf() < 0.5 else 1.0
+		_prop(model, center + Vector3(_rng.randf_range(-18, 18), CURB, side * (edge - 2.2)), 0.0 if side < 0 else PI, 4.7)
+	for i in _rng.randi_range(1, 3):
+		_car(Vector3(center.x + _rng.randf_range(-18, 18), 0, center.z + BLOCK / 2.0 + 1.3), PI / 2.0)
 	var downtown := cell.y > 3 and cell.y < 8
 	# Tall palms along the north and south sidewalks, broad trees behind them.
 	for x in [-18.0, -6.0, 7.0, 19.0]:
@@ -442,7 +552,7 @@ func _build_street_props(cell: Vector2i, center: Vector3) -> void:
 			else:
 				_plant(at)
 	if _rng.randf() < 0.3:
-		_box("paint", center + Vector3(edge - 0.8, 0.7, -12), Vector3(1.0, 1.15, 1.8), Color("3d5a40"), true)
+		_prop("dumpster", center + Vector3(edge - 1.4, CURB, -12), -PI / 2.0, 4.0, true)
 	if _rng.randf() < 0.45:
 		_car(Vector3(center.x + BLOCK / 2.0 + 1.3, 0, center.z + _rng.randf_range(-18, 18)), 0.0)
 
@@ -651,7 +761,9 @@ func _build_stadium() -> void:
 func _build_skyline() -> void:
 	_begin_chunk(Vector3.ZERO, false)
 	# Torre do Farol: twisting square tiers with a glowing lantern on top.
-	var at := Vector3(-32, CURB, -32)
+	var at := _lifted(Vector3(-32, CURB, -32))
+	_xf = Transform3D(Basis(), at)
+	_foundation(Vector2(22, 22))
 	var y := 0.0
 	var turn := 0.0
 	for tier in [[22.0, 38.4], [20.0, 25.6], [17.0, 22.4], [14.0, 19.2], [11.0, 9.6]]:
@@ -669,7 +781,8 @@ func _build_skyline() -> void:
 	_collide_world(at + Vector3(0, 35, 0), Vector3(22, 70, 22))
 	for data in [[Vector3(32, CURB, -32), 92.0, Color("8fb4c4")], [Vector3(32, CURB, 32), 78.0, Color("b8c4c8")],
 			[Vector3(-32, CURB, 32), 64.0, Color("d2b898")]]:
-		_xf = Transform3D(Basis(), data[0])
+		_xf = Transform3D(Basis(), _lifted(data[0]))
+		_foundation(Vector2(18, 18))
 		var height: float = data[1]
 		for side in [0.0, PI / 2, PI, -PI / 2]:
 			_wall("wall_office", side, 9.0, 18.0, 0.0, height, data[2], 4.0)
@@ -693,7 +806,7 @@ func _tree(base: Vector3) -> void:
 
 func _nature(model: String, base: Vector3, size: float, stretch := 1.0) -> void:
 	var previous := _xf
-	_xf = Transform3D(Basis(Vector3.UP, _rng.randf_range(0, TAU)), base)
+	_xf = Transform3D(Basis(Vector3.UP, _rng.randf_range(0, TAU)), _lifted(base))
 	_model("quaternius/%s.glb" % model, Vector3.ZERO, size, {}, "paint", stretch)
 	_collide(Vector3(0, 1.5, 0), Vector3(0.4, 3, 0.4))
 	_xf = previous
@@ -719,7 +832,12 @@ func _plant(at: Vector3) -> void:
 
 func _car(at: Vector3, turn: float) -> void:
 	var previous := _xf
-	_xf = Transform3D(Basis(Vector3.UP, turn), at)
+	# Tilt with the street.
+	var heading := Basis(Vector3.UP, turn)
+	var front := at + heading.z * 1.5
+	var back := at - heading.z * 1.5
+	var pitch := atan2(relief(front.x, front.z) - relief(back.x, back.z), 3.0)
+	_xf = Transform3D(heading * Basis(Vector3.RIGHT, -pitch), _lifted(at))
 	var size := _model("kaykit/car_%s.gltf" % CARS[_rng.randi() % CARS.size()], Vector3.ZERO, 4.7, {}, "kaykit")
 	_collide(Vector3(0, size.y / 2.0, 0), size)
 	_xf = previous
@@ -730,7 +848,7 @@ func _car(at: Vector3, turn: float) -> void:
 func _build_ground() -> void:
 	var size := HALF * 2.0 + ROAD
 	_begin_chunk(Vector3.ZERO, false)
-	_floor("asphalt", Vector3.ZERO, Vector2(size, size))
+	_drape("asphalt", Rect2(-size / 2.0, -size / 2.0, size, size), 0.0, Color.WHITE, true)
 	_floor("dirt", Vector3(0, -0.05, 0), Vector2(size + 700, size))
 	_end_chunk()
 	_collide_world(Vector3(0, -0.5, 0), Vector3(size, 1, size))
@@ -1163,6 +1281,10 @@ func _quad(key: String, corners: Array, uv: Rect2, color: Color, world := false)
 
 ## Horizontal rectangle facing up, with the texture repeating every 4 m.
 func _floor(key: String, at: Vector3, size: Vector2, color := Color.WHITE) -> void:
+	var rect := Rect2(at.x - size.x / 2.0, at.z - size.y / 2.0, size.x, size.y)
+	if _xf == Transform3D.IDENTITY and at.y < 0.5 and rect.intersects(RELIEF):
+		_drape(key, rect, at.y, color)
+		return
 	var x := size.x / 2.0
 	var z := size.y / 2.0
 	_quad(key, [at + Vector3(-x, 0, z), at + Vector3(-x, 0, -z), at + Vector3(x, 0, -z), at + Vector3(x, 0, z)],

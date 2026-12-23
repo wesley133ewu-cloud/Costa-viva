@@ -62,6 +62,7 @@ func _run() -> void:
 	await _test_outskirts(main)
 	await _test_lake(main)
 	await _test_relief(main)
+	await _test_centre(main)
 	print("FAILED: %d" % _failures if _failures else "ALL OK")
 	quit(1 if _failures else 0)
 
@@ -211,6 +212,22 @@ func _test_relief(main: Node) -> void:
 	await _frames(300)
 	main.controls._stick = Vector2.ZERO
 	_check(player.position.y > start + 1.0, "the ramp can be climbed")
+
+
+func _test_centre(main: Node) -> void:
+	var player = main.player
+	player.position = Vector3(0, main.city.relief(0.0, 90.0) + 1.0, 90)
+	player.velocity = Vector3.ZERO
+	main.camera_rig.yaw = 0.0
+	await _frames(60)
+	_check(player.is_on_floor(), "player stands on the central hill")
+	var start: float = player.position.y
+	main.controls._stick = Vector2(0, -1)
+	await _frames(600)
+	main.controls._stick = Vector2.ZERO
+	await _frames(20)
+	var ground: float = main.city.relief(player.position.x, player.position.z)
+	_check(player.position.y > start + 3.0 and absf(player.position.y - ground) < 0.6, "the central street climbs the hill")
 
 
 func _layout() -> void:
