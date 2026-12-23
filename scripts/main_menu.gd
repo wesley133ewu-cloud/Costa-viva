@@ -362,7 +362,7 @@ func _build_credits() -> void:
 	_text("%s: wesley133ewu-cloud" % Settings.t("Projeto"))
 	_text("%s: Godot Engine (godotengine.org/license)" % Settings.t("Motor"))
 	_text("%s: Quaternius (quaternius.com), CC0" % Settings.t("Modelo"))
-	_text("%s: Quaternius; Kay Lousberg (kaylousberg.com), CC0" % Settings.t("Cidade"))
+	_text("%s: Quaternius; Kay Lousberg; Kayque Rotondo, CC0" % Settings.t("Cidade"))
 
 
 func _text(value: String) -> void:

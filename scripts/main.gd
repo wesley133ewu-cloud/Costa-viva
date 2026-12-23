@@ -71,6 +71,7 @@ func _ready() -> void:
 	var life := Life.new()
 	life.name = "Life"
 	life.player = player
+	life.city = city
 	add_child(life)
 	player.punched.connect(gangs.punch)
 	player.knocked_out.connect(_respawn)

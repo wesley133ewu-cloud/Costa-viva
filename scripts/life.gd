@@ -13,6 +13,7 @@ const KEEP := 110.0
 const SHIRTS: Array[String] = ["", "res://assets/characters/hero/gang_mare.png", "res://assets/characters/hero/gang_ladeira.png"]
 
 var player: Node3D
+var city: City
 var people: Array[Dictionary] = []
 var cars: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
@@ -41,8 +42,8 @@ func _ready() -> void:
 	for i in CARS:
 		var body := AnimatableBody3D.new()
 		body.sync_to_physics = false
-		var model: Node3D = (load("res://assets/models/kaykit/car_%s.gltf" % City.CARS[i % City.CARS.size()]) as PackedScene).instantiate()
-		model.scale = Vector3.ONE * 4.7
+		var model := MeshInstance3D.new()
+		model.mesh = city.car_mesh(City.CARS[i % City.CARS.size()])
 		body.add_child(model)
 		var shape := BoxShape3D.new()
 		shape.size = Vector3(1.9, 1.5, 4.3)

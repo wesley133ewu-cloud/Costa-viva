@@ -45,7 +45,11 @@ const STADIUM := Vector3(256, 0, -128)
 const MODELS := "res://assets/models/"
 const POOR_HOUSES: Array[String] = ["1Story", "1Story", "1Story", "1Story_GableRoof", "1Story_RoundRoof", "1Story_Sign", "2Story_Slim", "2Story_GableRoof"]
 const HOUSES: Array[String] = ["1Story", "1Story", "1Story", "1Story_GableRoof", "1Story_GableRoof", "2Story", "2Story_Balcony", "2Story_Columns", "2Story_Sidehouse"]
-const CARS: Array[String] = ["sedan", "hatchback", "stationwagon", "sedan", "hatchback", "taxi", "police"]
+# Cars by Kayque Rotondo (CC0).
+const CARS: Array[String] = ["street_hatchback_bombom", "street_coupe_dengo", "street_wagon_rapadura",
+	"street_hatchback_cocada", "street_hatchback_jujuba", "street_minivan_pudim", "rally_sedan_quindim",
+	"rally_coupe_brasa", "rally_suv_pamonha", "rally_pickup_cuscuz"]
+const CAR_RANGE := 120.0
 const HOUSE_SCALE := 3.0
 # Model material -> own texture, so walls and roofs are not flat colour.
 const SKINS := {"Main": "stucco", "Dark": "roof", "Bricks": "brick"}
@@ -67,6 +71,7 @@ var _parts := {}
 # Plain models exist once in memory and are repeated per chunk with a MultiMesh.
 var _shared := {}
 var _instances := {}
+var _textures := {}
 # Anything shorter than this stops being drawn SMALL_RANGE meters away.
 const SMALL_HEIGHT := 2.0
 const SMALL_RANGE := 90.0
@@ -392,13 +397,7 @@ func _model(file: String, at: Vector3, size: float, tints := {}, key := "paint",
 	if tints.is_empty():
 		var id := file + key
 		if not _shared.has(id):
-			var batches := {}
-			# Built at its first size, so projected textures keep their real scale.
-			_append(batches, model, Transform3D(Basis().scaled(Vector3.ONE * size), Vector3.ZERO), tints, key)
-			var mesh := ArrayMesh.new()
-			for batch in batches:
-				_add_surface(mesh, batches[batch], batch)
-			_shared[id] = {"mesh": mesh, "scale": size, "small": box.size.y * size < SMALL_HEIGHT}
+			_share(id, model, size, key)
 		if not _instances.has(id):
 			_instances[id] = []
 		var unit: float = 1.0 / _shared[id].scale
@@ -408,11 +407,29 @@ func _model(file: String, at: Vector3, size: float, tints := {}, key := "paint",
 	return box.size * scale
 
 
+func _share(id: String, model: Dictionary, size: float, key: String) -> void:
+	var batches := {}
+	# Built at its first size, so projected textures keep their real scale.
+	_append(batches, model, Transform3D(Basis().scaled(Vector3.ONE * size), Vector3.ZERO), {}, key)
+	var mesh := ArrayMesh.new()
+	for batch in batches:
+		_add_surface(mesh, batches[batch], batch)
+	var far := CAR_RANGE if key == "car" else (SMALL_RANGE if model.box.size.y * size < SMALL_HEIGHT else 0.0)
+	_shared[id] = {"mesh": mesh, "scale": size, "range": far}
+
+
 func _append(batches: Dictionary, model: Dictionary, place: Transform3D, tints: Dictionary, key: String) -> void:
 	var turn := Transform3D(place.basis.orthonormalized(), Vector3.ZERO)
 	for part in model.parts:
 		var skin: String = SKINS.get(part.name, "") if key == "paint" else ""
-		var batch := _batch(batches, key if skin == "" else skin)
+		var target := key if skin == "" else skin
+		if key == "car":
+			# Textured parts (body, wheels) keep their image; the rest is flat colour.
+			target = "paint"
+			if part.texture != null:
+				target = "tex:" + part.texture.resource_path
+				_textures[target] = part.texture
+		var batch := _batch(batches, target)
 		var first: int = batch.v.size()
 		var points: PackedVector3Array = place * (part.vertices as PackedVector3Array)
 		var normals: PackedVector3Array = turn * (part.normals as PackedVector3Array)
@@ -442,6 +459,9 @@ func _load_model(file: String) -> Dictionary:
 	var parts: Array[Dictionary] = []
 	var box := AABB()
 	for node in scene.find_children("*", "MeshInstance3D", true, false):
+		# Cabin and flat shadow of the cars are never seen.
+		if node.name.begins_with("Interior") or node.name.begins_with("Shadow"):
+			continue
 		var xform: Transform3D = node.transform
 		var parent: Node = node.get_parent()
 		while parent != scene:
@@ -458,7 +478,8 @@ func _load_model(file: String) -> Dictionary:
 				uvs = arrays[Mesh.ARRAY_TEX_UV]
 			for v in vertices:
 				box = AABB(v, Vector3.ZERO) if box.size == Vector3.ZERO and box.position == Vector3.ZERO else box.expand(v)
-			parts.append({"name": material.resource_name, "color": material.albedo_color, "vertices": vertices,
+			parts.append({"name": material.resource_name, "color": material.albedo_color, "texture": material.albedo_texture,
+				"vertices": vertices,
 				"normals": normals, "uvs": uvs, "indices": arrays[Mesh.ARRAY_INDEX]})
 	scene.free()
 	_parts[file] = {"parts": parts, "box": box}
@@ -885,9 +906,21 @@ func _car(at: Vector3, turn: float) -> void:
 	var back := at - heading.z * 1.5
 	var pitch := atan2(relief(front.x, front.z) - relief(back.x, back.z), 3.0)
 	_xf = Transform3D(heading * Basis(Vector3.RIGHT, -pitch), _lifted(at))
-	var size := _model("kaykit/car_%s.gltf" % CARS[_rng.randi() % CARS.size()], Vector3.ZERO, 4.7, {}, "kaykit")
+	var size := _model(_car_file(CARS[_rng.randi() % CARS.size()]), Vector3.ZERO, 1.0, {}, "car")
 	_collide(Vector3(0, size.y / 2.0, 0), size)
 	_xf = previous
+
+
+static func _car_file(car: String) -> String:
+	return "rally/%s.glb" % car
+
+
+## The merged mesh of one car model, shared with the traffic.
+func car_mesh(car: String) -> ArrayMesh:
+	var id := _car_file(car) + "car"
+	if not _shared.has(id):
+		_share(id, _load_model(_car_file(car)), 1.0, "car")
+	return _shared[id].mesh
 
 
 # --- Ground, beach, hills ---------------------------------------------------
@@ -1296,8 +1329,8 @@ func _end_chunk() -> void:
 		var instance := MultiMeshInstance3D.new()
 		instance.multimesh = multimesh
 		instance.position = center
-		if shared.small and _chunk in _chunks:
-			instance.visibility_range_end = SMALL_RANGE
+		if _chunk in _chunks:
+			instance.visibility_range_end = shared.range
 		_chunk.add_child(instance)
 	_surfaces = {}
 	_instances = {}
@@ -1326,7 +1359,9 @@ func _add_surface(mesh: ArrayMesh, batch: Dictionary, key: String) -> void:
 func _material(key: String) -> StandardMaterial3D:
 	if not _materials.has(key):
 		var material := StandardMaterial3D.new()
-		if key == "kaykit":
+		if key.begins_with("tex:"):
+			material.albedo_texture = _textures[key]
+		elif key == "kaykit":
 			material.albedo_texture = load(MODELS + "kaykit/citybits_texture.png")
 		elif key != "paint" and key != "lamp":
 			material.albedo_texture = load(TEXTURES % key)
