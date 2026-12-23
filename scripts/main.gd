@@ -220,9 +220,9 @@ func _update_day_cycle() -> void:
 	_sun.light_energy = lerpf(0.05, 0.95, pow(daylight, 0.8))
 	_sun.light_color = Color(1.0, 0.9, 0.68).lerp(Color(1.0, 0.55, 0.25), twilight * 0.55)
 	_sun.shadow_enabled = _shadows and daylight > 0.08
-	var haze := Color(0.08, 0.09, 0.14).lerp(Color(0.44, 0.66, 0.74), daylight)
+	var haze := Color(0.08, 0.09, 0.14).lerp(Color(0.46, 0.76, 0.86), daylight)
 	haze = haze.lerp(Color(0.86, 0.6, 0.38), twilight * 0.75)
-	var zenith := Color(0.015, 0.02, 0.06).lerp(Color(0.12, 0.52, 0.9), daylight)
+	var zenith := Color(0.015, 0.02, 0.06).lerp(Color(0.04, 0.47, 0.92), daylight)
 	_sky_material.sky_top_color = zenith.lerp(Color(0.3, 0.5, 0.48), twilight * 0.6)
 	_sky_material.sky_horizon_color = haze
 	_sky_material.ground_horizon_color = haze
@@ -231,4 +231,4 @@ func _update_day_cycle() -> void:
 	_environment.ambient_light_color = ambient.lerp(Color(0.55, 0.6, 0.42), twilight * 0.6)
 	_environment.ambient_light_energy = lerpf(0.4, 0.5, daylight)
 	_environment.fog_light_color = haze
-	_environment.fog_density = 0.0018
+	_environment.fog_density = 0.002

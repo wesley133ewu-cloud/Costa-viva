@@ -43,12 +43,17 @@ func _run() -> void:
 	await _frames(220)
 	_check(main.player.position.x > 7.0 and main.player.is_on_floor(), "player climbs the curb")
 
-	# A house stands east of the sidewalk at z=173.
+	# Walk into the back wall of a street house.
+	var house: Dictionary = main.city.houses[0]
+	var at: Transform3D = house.at
+	var back: float = house.size.y / 2.0
 	main.controls._stick = Vector2.ZERO
-	main.player.position = Vector3(8.5, 0.2, 173)
-	main.controls._stick = Vector2(1, 0)
-	await _frames(300)
-	_check(main.player.position.x < 11.5 and main.player.position.x > 9.5, "house wall stops the player")
+	main.camera_rig.yaw = 0.0
+	main.player.position = at * Vector3(0, 0.4, -back - 1.5)
+	main.controls._stick = Vector2(at.basis.z.x, at.basis.z.z)
+	await _frames(150)
+	_check((at.affine_inverse() * main.player.position).z < -back, "house wall stops the player")
+	main.controls._stick = Vector2.ZERO
 	main.player.position = Vector3(8.5, 0.2, 160)
 
 	await _test_menu(main)
@@ -56,6 +61,7 @@ func _run() -> void:
 	await _test_hills_and_gangs(main)
 	await _test_outskirts(main)
 	await _test_lake(main)
+	await _test_relief(main)
 	print("FAILED: %d" % _failures if _failures else "ALL OK")
 	quit(1 if _failures else 0)
 
@@ -181,6 +187,30 @@ func _test_lake(main: Node) -> void:
 	await _frames(300)
 	main.controls._stick = Vector2.ZERO
 	_check(player.position.z > 82.0, "the lake shore stops the player")
+
+
+func _test_relief(main: Node) -> void:
+	main.menu.new_game(1)
+	var player = main.player
+	for center in main.city.CITY_HILLS:
+		player.position = center + Vector3(12, 30, 0)
+		player.velocity = Vector3.ZERO
+		await _frames(150)
+		_check(player.is_on_floor() and player.position.y > 18.0, "player stands on a city hill")
+	player.position = Vector3(0, 16, main.city.highway_z(0.0))
+	player.velocity = Vector3.ZERO
+	await _frames(120)
+	_check(player.is_on_floor() and player.position.y > 11.0, "player stands on the highway")
+	# Walk up the west ramp from the ground.
+	player.position = Vector3(-381, 1.0, main.city.highway_z(-381.0))
+	player.velocity = Vector3.ZERO
+	main.camera_rig.yaw = 0.0
+	await _frames(40)
+	var start: float = player.position.y
+	main.controls._stick = Vector2(1, (main.city.highway_z(-350.0) - main.city.highway_z(-381.0)) / 31.0).normalized()
+	await _frames(300)
+	main.controls._stick = Vector2.ZERO
+	_check(player.position.y > start + 1.0, "the ramp can be climbed")
 
 
 func _layout() -> void:
