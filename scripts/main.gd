@@ -40,6 +40,9 @@ func _ready() -> void:
 	add_child(audio)
 	loading_screen = LoadingScreen.new()
 	add_child(loading_screen)
+	# Let the loading screen reach the display before the heavy build.
+	for frame in 2:
+		await get_tree().process_frame
 	_build_lighting()
 	city = City.new()
 	add_child(city)
@@ -136,6 +139,9 @@ func apply_settings() -> void:
 	var distance: float = [150.0, 260.0, 420.0][values.distance]
 	city.stream_distance = distance
 	camera_rig.camera.far = distance + 130.0
+	# Short shadows are much cheaper and barely noticed on a small screen.
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if values.quality == 2 else DirectionalLight3D.SHADOW_ORTHOGONAL
+	_sun.directional_shadow_max_distance = 125.0 if values.quality == 2 else 55.0
 	camera_rig.sensitivity = values.sensitivity
 	for bus in ["SFX", "Music"]:
 		var volume: float = values[bus.to_lower()]
@@ -236,4 +242,5 @@ func _update_day_cycle() -> void:
 	_environment.ambient_light_color = ambient.lerp(Color(0.55, 0.6, 0.42), twilight * 0.6)
 	_environment.ambient_light_energy = lerpf(0.4, 0.5, daylight)
 	_environment.fog_light_color = haze
-	_environment.fog_density = 0.002
+	# Thicker haze hides the edge of a short view distance.
+	_environment.fog_density = 0.004 if Settings.values.distance == 0 else 0.002

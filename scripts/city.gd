@@ -64,6 +64,12 @@ var _stream_timer := 0.0
 ## Transform and size of every street house, for tests.
 var houses: Array[Dictionary] = []
 var _parts := {}
+# Plain models exist once in memory and are repeated per chunk with a MultiMesh.
+var _shared := {}
+var _instances := {}
+# Anything shorter than this stops being drawn SMALL_RANGE meters away.
+const SMALL_HEIGHT := 2.0
+const SMALL_RANGE := 90.0
 var _ground_faces := PackedVector3Array()
 # Bumps as (x, z, radius), with their heights.
 const BUMPS: Array[Vector3] = [Vector3(-24, -24, 150), Vector3(40, 56, 80), Vector3(-70, -110, 80)]
@@ -93,7 +99,6 @@ static func hill_height(x: float, z: float) -> float:
 
 func _ready() -> void:
 	_rng.seed = 2026
-	add_child(_solids)
 	_build_ground()
 	for i in BLOCKS:
 		for j in BLOCKS:
@@ -119,6 +124,8 @@ func _ready() -> void:
 	_build_mountains()
 	_build_bounds()
 	_build_ground_collider()
+	# Added last: a body already in the tree is rebuilt on every new shape.
+	add_child(_solids)
 
 
 func configure_streaming(target: Node3D) -> void:
@@ -374,38 +381,58 @@ func _building(model: String, size: float, color: Color) -> Vector2:
 	return Vector2(box.x, box.z)
 
 
-## Merges a model into the current chunk, standing on `at` (in `_xf` space). Returns its size.
-## Flat-coloured models share the "paint" batch, so a whole chunk of them is one draw call.
+## Places a model in the current chunk, standing on `at` (in `_xf` space). Returns its size.
+## Plain models are instanced; tinted ones (houses) are merged, so a chunk of them is few draws.
 func _model(file: String, at: Vector3, size: float, tints := {}, key := "paint", stretch := 1.0) -> Vector3:
 	var model := _load_model(file)
 	var box: AABB = model.box
 	var offset := Vector3(box.get_center().x, box.position.y, box.get_center().z)
 	var scale := Vector3(size, size * stretch, size)
 	var place := _xf * Transform3D(Basis().scaled(scale), at - offset * scale)
-	var turn := place.basis.orthonormalized()
-	for part in model.parts:
-		var color: Color = tints.get(part.name, part.color)
-		var skin: String = SKINS.get(part.name, "") if key == "paint" else ""
-		var batch := key if skin == "" else skin
-		if not _surfaces.has(batch):
-			var tool := SurfaceTool.new()
-			tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-			_surfaces[batch] = tool
-		var surface: SurfaceTool = _surfaces[batch]
-		for i in part.indices:
-			var normal: Vector3 = turn * part.normals[i]
-			var point: Vector3 = place * part.vertices[i]
-			var uv: Vector2 = part.uvs[i] if i < part.uvs.size() else Vector2.ZERO
-			if skin != "":
-				# Project along the face's main axis, repeating every 4 m.
-				var n := normal.abs()
-				uv = Vector2(point.x, point.z) if n.y > 0.7 else Vector2(point.x if n.z > n.x else point.z, -point.y)
-				uv /= 4.0
-			surface.set_normal(normal)
-			surface.set_color(color)
-			surface.set_uv(uv)
-			surface.add_vertex(point)
+	if tints.is_empty():
+		var id := file + key
+		if not _shared.has(id):
+			var batches := {}
+			# Built at its first size, so projected textures keep their real scale.
+			_append(batches, model, Transform3D(Basis().scaled(Vector3.ONE * size), Vector3.ZERO), tints, key)
+			var mesh := ArrayMesh.new()
+			for batch in batches:
+				_add_surface(mesh, batches[batch], batch)
+			_shared[id] = {"mesh": mesh, "scale": size, "small": box.size.y * size < SMALL_HEIGHT}
+		if not _instances.has(id):
+			_instances[id] = []
+		var unit: float = 1.0 / _shared[id].scale
+		_instances[id].append(place * Transform3D(Basis().scaled(Vector3.ONE * unit), Vector3.ZERO))
+	else:
+		_append(_surfaces, model, place, tints, key)
 	return box.size * scale
+
+
+func _append(batches: Dictionary, model: Dictionary, place: Transform3D, tints: Dictionary, key: String) -> void:
+	var turn := Transform3D(place.basis.orthonormalized(), Vector3.ZERO)
+	for part in model.parts:
+		var skin: String = SKINS.get(part.name, "") if key == "paint" else ""
+		var batch := _batch(batches, key if skin == "" else skin)
+		var first: int = batch.v.size()
+		var points: PackedVector3Array = place * (part.vertices as PackedVector3Array)
+		var normals: PackedVector3Array = turn * (part.normals as PackedVector3Array)
+		var colors := PackedColorArray()
+		colors.resize(points.size())
+		colors.fill(tints.get(part.name, part.color))
+		var uvs: PackedVector2Array = part.uvs.duplicate()
+		uvs.resize(points.size())
+		if skin != "":
+			# Project along the face's main axis, repeating every 4 m.
+			for i in points.size():
+				var n := normals[i].abs()
+				var point := points[i]
+				uvs[i] = (Vector2(point.x, point.z) if n.y > 0.7 else Vector2(point.x if n.z > n.x else point.z, -point.y)) / 4.0
+		batch.v.append_array(points)
+		batch.n.append_array(normals)
+		batch.c.append_array(colors)
+		batch.uv.append_array(uvs)
+		for i in part.indices:
+			batch.i.push_back(first + i)
 
 
 func _load_model(file: String) -> Dictionary:
@@ -1245,16 +1272,55 @@ func _begin_chunk(center: Vector3, streamed := true) -> void:
 	if streamed:
 		_chunks.append(_chunk)
 	_surfaces = {}
+	_instances = {}
 
 
 func _end_chunk() -> void:
 	for key in _surfaces:
-		var mesh: ArrayMesh = _surfaces[key].commit()
-		mesh.surface_set_material(0, _material(key))
+		var mesh := ArrayMesh.new()
+		_add_surface(mesh, _surfaces[key], key)
 		var instance := MeshInstance3D.new()
 		instance.mesh = mesh
 		_chunk.add_child(instance)
+	var center: Vector3 = _chunk.get_meta("center")
+	for id in _instances:
+		var shared: Dictionary = _shared[id]
+		var multimesh := MultiMesh.new()
+		multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		multimesh.mesh = shared.mesh
+		multimesh.instance_count = _instances[id].size()
+		for i in multimesh.instance_count:
+			var at: Transform3D = _instances[id][i]
+			at.origin -= center
+			multimesh.set_instance_transform(i, at)
+		var instance := MultiMeshInstance3D.new()
+		instance.multimesh = multimesh
+		instance.position = center
+		if shared.small and _chunk in _chunks:
+			instance.visibility_range_end = SMALL_RANGE
+		_chunk.add_child(instance)
 	_surfaces = {}
+	_instances = {}
+
+
+## Indexed vertex lists waiting to become one mesh surface.
+func _batch(batches: Dictionary, key: String) -> Dictionary:
+	if not batches.has(key):
+		batches[key] = {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(),
+			"uv": PackedVector2Array(), "i": PackedInt32Array()}
+	return batches[key]
+
+
+func _add_surface(mesh: ArrayMesh, batch: Dictionary, key: String) -> void:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = batch.v
+	arrays[Mesh.ARRAY_NORMAL] = batch.n
+	arrays[Mesh.ARRAY_COLOR] = batch.c
+	arrays[Mesh.ARRAY_TEX_UV] = batch.uv
+	arrays[Mesh.ARRAY_INDEX] = batch.i
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(mesh.get_surface_count() - 1, _material(key))
 
 
 func _material(key: String) -> StandardMaterial3D:
@@ -1284,19 +1350,18 @@ func _material(key: String) -> StandardMaterial3D:
 ## Corners go bottom-left, top-left, top-right, bottom-right, seen from the visible side.
 ## `world` skips the current building transform.
 func _quad(key: String, corners: Array, uv: Rect2, color: Color, world := false) -> void:
-	if not _surfaces.has(key):
-		var tool := SurfaceTool.new()
-		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-		_surfaces[key] = tool
-	var surface: SurfaceTool = _surfaces[key]
+	var batch := _batch(_surfaces, key)
 	var points := corners if world else corners.map(func(p): return _xf * p)
 	var normal: Vector3 = (points[3] - points[0]).cross(points[1] - points[0]).normalized()
 	var uvs := [Vector2(uv.position.x, uv.end.y), uv.position, Vector2(uv.end.x, uv.position.y), uv.end]
+	var first: int = batch.v.size()
+	for i in 4:
+		batch.v.push_back(points[i])
+		batch.n.push_back(normal)
+		batch.c.push_back(color)
+		batch.uv.push_back(uvs[i])
 	for i in [0, 1, 2, 0, 2, 3]:
-		surface.set_normal(normal)
-		surface.set_color(color)
-		surface.set_uv(uvs[i])
-		surface.add_vertex(points[i])
+		batch.i.push_back(first + i)
 
 
 ## Horizontal rectangle facing up, with the texture repeating every 4 m.

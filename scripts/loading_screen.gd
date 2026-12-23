@@ -37,7 +37,7 @@ func _process(delta: float) -> void:
 
 
 func dismiss() -> void:
-	await get_tree().create_timer(2.8, true, false, true).timeout
+	await get_tree().create_timer(0.3, true, false, true).timeout
 	var tween := create_tween()
 	tween.tween_property(_panel, "modulate:a", 0.0, 0.65)
 	await tween.finished

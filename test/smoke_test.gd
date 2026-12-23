@@ -25,6 +25,11 @@ func _run() -> void:
 		DirAccess.remove_absolute(Save.slot_path(slot))
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
+	# The city builds after the loading screen is on display.
+	for frame in 600:
+		if main.get("menu") != null:
+			break
+		await process_frame
 	await _frames(2)
 	if not is_instance_valid(main.get("menu")):
 		push_error("Main menu was not initialized")

@@ -36,6 +36,9 @@ const ENGLISH := {
 	"CORRER": "RUN", "PULAR": "JUMP", "CORRENDO": "RUNNING", "CAMINHANDO": "WALKING", "PARADO": "IDLE",
 }
 
+# Phones start lighter. Older saved options are replaced once.
+const PHONE := {"quality": 1, "resolution": 1, "distance": 0}
+
 static var path := "user://settings.cfg"
 static var values := DEFAULTS.duplicate()
 static var keys := {}
@@ -61,6 +64,8 @@ static func load_settings() -> void:
 		elif key == "sensitivity":
 			value = clampf(value, 0.3, 2.5)
 		values[key] = value
+	if OS.has_feature("mobile") and not file.has_section_key("options", "phone_tuned"):
+		values.merge(PHONE, true)
 	for action in ACTIONS:
 		var code = file.get_value("keys", action, ACTIONS[action][0])
 		keys[action] = code if code is int else ACTIONS[action][0]
@@ -71,6 +76,8 @@ static func save_settings() -> void:
 	var file := ConfigFile.new()
 	for key in values:
 		file.set_value("options", key, values[key])
+	if OS.has_feature("mobile"):
+		file.set_value("options", "phone_tuned", true)
 	for action in keys:
 		file.set_value("keys", action, keys[action])
 	file.save(path)

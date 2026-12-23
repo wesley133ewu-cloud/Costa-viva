@@ -27,6 +27,7 @@ func _ready() -> void:
 		var shirt := SHIRTS[i % SHIRTS.size()]
 		for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mesh.visibility_range_end = 70.0
 			for surface in mesh.mesh.get_surface_count():
 				var material := mesh.mesh.surface_get_material(surface)
 				if shirt != "" and material.resource_name == "MI_Superhero_Male":
