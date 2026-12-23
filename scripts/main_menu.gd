@@ -360,6 +360,11 @@ func _continue_latest() -> void:
 		_load_slot(newest_slot)
 
 
+func _start_game() -> void:
+	# Backward-compatible entry point used by the existing smoke test.
+	_start_new_game()
+
+
 func _start_new_game() -> void:
 	if is_instance_valid(player):
 		player.global_position = City.SPAWN
