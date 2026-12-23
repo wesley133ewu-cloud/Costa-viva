@@ -1,0 +1,213 @@
+extends Node3D
+## Entering, driving and leaving cars: parked ones, traffic and the ones the player left behind.
+# shortcut: arcade handling on two spheres, wheels do not spin; use VehicleBody3D when the cars have separate wheels.
+
+const City := preload("res://scripts/city.gd")
+
+const REACH := 3.6
+const TOP_SPEED := 28.0
+const OFF_ROAD_SPEED := 17.0
+const REVERSE_SPEED := 7.0
+const ACCELERATION := 9.0
+const BRAKING := 22.0
+const DRAG := 4.0
+const TURN_RATE := 1.9
+const GRAVITY := 18.0
+const KEPT := 8
+
+var main: Node
+var player: CharacterBody3D
+var city: City
+var life: Node
+var controls: Control
+var car: CharacterBody3D
+var speed := 0.0
+var active := true
+var _cars: Array[CharacterBody3D] = [] # Every car the player has touched, oldest first.
+var _taken: Array[Dictionary] = []
+var _hidden_traffic: Array[Dictionary] = []
+var _entering := 0.0
+
+
+## New speed for a throttle of -1..1 (negative brakes, then reverses).
+static func next_speed(current: float, throttle: float, top: float, delta: float) -> float:
+	if throttle > 0.05:
+		current += (BRAKING if current < 0.0 else ACCELERATION * throttle) * delta
+	elif throttle < -0.05:
+		current -= (BRAKING if current > 0.0 else ACCELERATION * 0.6) * delta
+	else:
+		current = move_toward(current, 0.0, DRAG * delta)
+	return clampf(current, -REVERSE_SPEED, top)
+
+
+func _process(_delta: float) -> void:
+	var wanted: bool = controls.consume_use()
+	var found := {} if car or not active else _nearest()
+	controls.show_use(car != null or not found.is_empty())
+	if not active or not wanted or _entering > 0.0:
+		return
+	if car:
+		leave()
+	elif not found.is_empty():
+		enter(found)
+
+
+func _nearest() -> Dictionary:
+	var best := {}
+	var reach := REACH
+	for other in _cars:
+		var distance := other.position.distance_to(player.position)
+		if distance < reach:
+			reach = distance
+			best = {"own": other}
+	for spot in city.parked:
+		var distance: float = (spot.at as Transform3D).origin.distance_to(player.position)
+		if distance < reach and not spot in _taken:
+			reach = distance
+			best = {"parked": spot}
+	for traffic in life.cars:
+		var node: Node3D = traffic.node
+		var distance := node.position.distance_to(player.position)
+		if node.visible and distance < reach:
+			reach = distance
+			best = {"traffic": traffic}
+	return best
+
+
+func enter(found: Dictionary) -> void:
+	if found.has("own"):
+		car = found.own
+		_cars.erase(car)
+	elif found.has("parked"):
+		var spot: Dictionary = found.parked
+		var at: Transform3D = spot.at
+		_taken.append(spot)
+		spot.solid.disabled = true
+		_show_instance(spot, false)
+		car = _make(spot.car, at.origin, atan2(at.basis.z.x, at.basis.z.z))
+	else:
+		var traffic: Dictionary = found.traffic
+		var node: Node3D = traffic.node
+		car = _make(traffic.name, node.position, node.rotation.y)
+		life.cars.erase(traffic)
+		node.visible = false
+		node.process_mode = Node.PROCESS_MODE_DISABLED
+		node.position.y = -100.0
+		_hidden_traffic.append(traffic)
+	_cars.append(car)
+	while _cars.size() > KEPT:
+		_cars.pop_front().queue_free()
+	speed = 0.0
+	_entering = 0.6
+	player.model.rotation.y = car.rotation.y + (PI if player._turned else 0.0)
+	player.seat(car)
+	main.camera_rig.follow(car)
+	controls.set_driving(true)
+	main.audio.engine(true)
+
+
+func leave() -> void:
+	var at := _exit_spot()
+	car.velocity = Vector3.ZERO
+	speed = 0.0
+	car = null
+	_entering = 0.0
+	player.stand(at)
+	main.camera_rig.follow(null)
+	controls.set_driving(false)
+	main.audio.engine(false)
+
+
+## Back to the untouched city, for a new game, a loaded save or a knock-out.
+func reset() -> void:
+	if car:
+		leave()
+	for other in _cars:
+		other.queue_free()
+	_cars.clear()
+	for spot in _taken:
+		spot.solid.disabled = false
+		_show_instance(spot, true)
+	_taken.clear()
+	for traffic in _hidden_traffic:
+		traffic.node.process_mode = Node.PROCESS_MODE_INHERIT
+		life.cars.append(traffic)
+	_hidden_traffic.clear()
+
+
+## Driver side first, then the other side, behind, and the roof as a last resort.
+func _exit_spot() -> Vector3:
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.35
+	shape.height = 1.6
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.collision_mask = 1
+	for offset in [Vector3(1.7, 0, 0), Vector3(-1.7, 0, 0), Vector3(0, 0, -3.2), Vector3(0, 0, 3.2)]:
+		var at: Vector3 = car.position + car.basis * offset
+		query.transform = Transform3D(Basis(), at + Vector3(0, 1.15, 0))
+		if get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty():
+			return at + Vector3(0, 0.3, 0)
+	return car.position + Vector3(0, 2.0, 0)
+
+
+func _show_instance(spot: Dictionary, shown: bool) -> void:
+	for child in spot.chunk.get_children():
+		if child is MultiMeshInstance3D and child.get_meta("model") == spot.id:
+			var at: Transform3D = spot.at
+			var unit: float = 1.0 / city._shared[spot.id].scale
+			var box: AABB = city._load_model(City._car_file(spot.car)).box
+			var offset := Vector3(box.get_center().x, box.position.y, box.get_center().z)
+			var place := at * Transform3D(Basis(), -offset) * Transform3D(Basis().scaled(Vector3.ONE * unit), Vector3.ZERO)
+			place.origin -= child.position
+			if not shown:
+				place.basis = place.basis.scaled(Vector3.ZERO)
+			child.multimesh.set_instance_transform(spot.index, place)
+
+
+func _make(model_name: String, at: Vector3, yaw: float) -> CharacterBody3D:
+	var body := CharacterBody3D.new()
+	body.floor_max_angle = deg_to_rad(50.0)
+	body.floor_snap_length = 0.6
+	body.floor_constant_speed = true
+	var model := MeshInstance3D.new()
+	model.mesh = city.car_mesh(model_name)
+	body.add_child(model)
+	for z in [-1.25, 1.25]:
+		var sphere := SphereShape3D.new()
+		sphere.radius = 0.75
+		var collider := CollisionShape3D.new()
+		collider.shape = sphere
+		collider.position = Vector3(0, 0.75, z)
+		body.add_child(collider)
+	body.position = at + Vector3(0, 0.05, 0)
+	body.rotation.y = yaw
+	add_child(body)
+	return body
+
+
+func _physics_process(delta: float) -> void:
+	if car == null or not active:
+		return
+	_entering = maxf(_entering - delta, 0.0)
+	var input: Vector2 = Vector2.ZERO if _entering > 0.0 else controls.get_drive()
+	var on_street := absf(car.position.x) < City.HALF and absf(car.position.z) < City.HALF
+	speed = next_speed(speed, input.y, TOP_SPEED if on_street else OFF_ROAD_SPEED, delta)
+	# No turning while standing still; calmer steering at high speed.
+	var grip := clampf(speed / 7.0, -1.0, 1.0) / (1.0 + absf(speed) / 30.0)
+	car.rotation.y -= input.x * TURN_RATE * grip * delta
+	var forward := car.basis.z
+	var fall := -1.0 if car.is_on_floor() else car.velocity.y - GRAVITY * delta
+	car.velocity = Vector3(forward.x * speed, fall, forward.z * speed)
+	car.move_and_slide()
+	if car.is_on_wall():
+		speed = car.get_real_velocity().dot(forward)
+	var model: Node3D = car.get_child(0)
+	var up := car.basis.inverse() * (car.get_floor_normal() if car.is_on_floor() else Vector3.UP)
+	var lean := Basis(Quaternion(Vector3.UP, up.normalized()))
+	model.basis = model.basis.slerp(lean, 1.0 - exp(-10.0 * delta)).orthonormalized()
+	if car.position.y < -10.0:
+		car.position = City.SPAWN
+		speed = 0.0
+	player.position = car.position
+	main.audio.engine_speed(absf(speed) / TOP_SPEED)

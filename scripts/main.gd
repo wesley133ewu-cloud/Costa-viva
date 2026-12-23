@@ -13,6 +13,8 @@ const TouchControls := preload("res://scripts/touch_controls.gd")
 const Hud := preload("res://scripts/hud.gd")
 const MainMenu := preload("res://scripts/main_menu.gd")
 const LoadingScreen := preload("res://scripts/loading_screen.gd")
+const Drive := preload("res://scripts/drive.gd")
+const Intro := preload("res://scripts/intro.gd")
 
 const MAP_VERSION := 2.0
 
@@ -25,6 +27,8 @@ var menu: Control
 var loading_screen: CanvasLayer
 var audio: GameAudio
 var hud: Control
+var drive: Drive
+var intro: Intro
 var _shadows := true
 var _last_position := Vector3.ZERO
 var _sun: DirectionalLight3D
@@ -78,7 +82,15 @@ func _ready() -> void:
 	life.city = city
 	add_child(life)
 	player.punched.connect(gangs.punch)
+	player.knocked_out.connect(func(): menu.die.call_deferred())
 	player.knocked_out.connect(_respawn)
+	drive = Drive.new()
+	drive.main = self
+	drive.player = player
+	drive.city = city
+	drive.life = life
+	drive.controls = controls
+	add_child(drive)
 
 	await get_tree().process_frame
 	hud = Hud.new()
@@ -94,10 +106,34 @@ func _ready() -> void:
 	layer.add_child(menu)
 	apply_settings()
 	audio.music.play()
+	if Intro.enabled:
+		_play_intro()
 	loading_screen.dismiss()
 
 
+func _play_intro() -> void:
+	intro = load("res://scenes/intro.tscn").instantiate()
+	intro.main = self
+	intro.finished.connect(_end_intro)
+	# Sunset, and a longer view for the aerial shots.
+	_day_phase = PI - 0.04
+	_update_day_cycle()
+	city.stream_distance = maxf(city.stream_distance, 330.0)
+	menu.visible = false
+	audio.music.stream_paused = true
+	add_child(intro)
+
+
+func _end_intro() -> void:
+	menu.visible = true
+	camera_rig.camera.current = true
+	apply_settings()
+	audio.music.stream_paused = false
+	menu.show_screen("home")
+
+
 func _respawn() -> void:
+	drive.reset()
 	player.position = City.SPAWN
 	player.velocity = Vector3.ZERO
 	player.health = 100.0
@@ -107,7 +143,10 @@ func _respawn() -> void:
 
 func set_playing(playing: bool) -> void:
 	gangs.process_mode = Node.PROCESS_MODE_INHERIT if playing else Node.PROCESS_MODE_DISABLED
-	player.set_physics_process(playing)
+	player.set_physics_process(playing and not player.seated)
+	if drive:
+		drive.active = playing
+		audio.pause_engine(not playing)
 	player.model_animation_player.speed_scale = 1.0 if playing else 0.0
 	controls.set_active(playing)
 	hud.visible = playing
@@ -126,6 +165,7 @@ func capture(data: Dictionary) -> void:
 
 
 func restore(data: Dictionary) -> void:
+	drive.reset()
 	player.position = Vector3(data.x, data.y, data.z)
 	# Saves from the old city could land inside a new building.
 	if data.get("map") != MAP_VERSION:

@@ -1,0 +1,4 @@
+CostaTitle.ttf is a modified copy of KaTeX_Fraktur-Bold (https://github.com/KaTeX/KaTeX)
+Copyright (c) 2009-2010 Design Science, Inc.; (c) 2014-2018 Khan Academy.
+Accented letters added by tools/make_title_font.py. Licensed under the SIL Open Font License 1.1:
+https://openfontlicense.org

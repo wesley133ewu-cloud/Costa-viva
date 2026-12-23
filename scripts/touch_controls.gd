@@ -14,6 +14,10 @@ var _look := Vector2.ZERO
 var _run := false
 var _jump := false
 var _punch := false
+var driving := false
+var _use := false
+var _can_use := false
+var _holds := {} # finger -> driving button held by it
 
 
 func _ready() -> void:
@@ -43,8 +47,49 @@ func consume_punch() -> bool:
 	return punch
 
 
+## x steers (right is positive), y is the throttle (negative brakes and reverses).
+func get_drive() -> Vector2:
+	var pressed := get_move()
+	var held := _holds.values()
+	var steer := float("right" in held) - float("left" in held)
+	var throttle := float("gas" in held) - float("brake" in held)
+	return Vector2(clampf(steer + pressed.x, -1.0, 1.0), clampf(throttle - pressed.y, -1.0, 1.0))
+
+
+func consume_use() -> bool:
+	var use := _use or Input.is_action_just_pressed("interact")
+	_use = false
+	return use
+
+
+## Shows the enter/leave button while there is a car to use.
+func show_use(shown: bool) -> void:
+	if shown != _can_use:
+		_can_use = shown
+		queue_redraw()
+
+
+func set_driving(value: bool) -> void:
+	driving = value
+	_holds.clear()
+	_release(_stick_finger)
+	_run = false
+	queue_redraw()
+
+
+func _use_center() -> Vector2:
+	return Vector2(size.x - 90, size.y * 0.4)
+
+
+func _drive_buttons() -> Dictionary:
+	return {"left": Vector2(130, size.y - 140), "right": Vector2(310, size.y - 140),
+		"gas": Vector2(size.x - 130, size.y - 170), "brake": Vector2(size.x - 310, size.y - 110)}
+
+
 func set_active(active: bool) -> void:
 	visible = active
+	_holds.clear()
+	_use = false
 	_release(_stick_finger)
 	_release(_look_finger)
 	_jump = false
@@ -87,7 +132,16 @@ func _punch_center() -> Vector2:
 
 
 func _press(finger: int, at: Vector2) -> void:
-	if at.distance_to(_jump_center()) <= BUTTON_RADIUS:
+	if _can_use and at.distance_to(_use_center()) <= BUTTON_RADIUS:
+		_use = true
+	elif driving:
+		var buttons := _drive_buttons()
+		for name in buttons:
+			if at.distance_to(buttons[name]) <= BUTTON_RADIUS * 1.35:
+				_holds[finger] = name
+		if not _holds.has(finger) and _look_finger == -1:
+			_look_finger = finger
+	elif at.distance_to(_jump_center()) <= BUTTON_RADIUS:
 		_jump = true
 	elif at.distance_to(_punch_center()) <= BUTTON_RADIUS:
 		_punch = true
@@ -102,6 +156,7 @@ func _press(finger: int, at: Vector2) -> void:
 
 
 func _release(finger: int) -> void:
+	_holds.erase(finger)
 	if finger == _stick_finger:
 		_stick_finger = -1
 		_stick = Vector2.ZERO
@@ -115,9 +170,18 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_release(_stick_finger)
 		_release(_look_finger)
+		_holds.clear()
 
 
 func _draw() -> void:
+	if _can_use:
+		_draw_button(_use_center(), Settings.t("SAIR" if driving else "ENTRAR"), true)
+	if driving:
+		var labels := {"left": "<", "right": ">", "gas": "ACELERAR", "brake": "FREIO/RÉ"}
+		var buttons := _drive_buttons()
+		for name in buttons:
+			_draw_button(buttons[name], Settings.t(labels[name]), name in _holds.values())
+		return
 	var origin := _stick_origin if _stick_finger != -1 else Vector2(180, size.y - 180)
 	draw_circle(origin, STICK_RADIUS, Color(0, 0, 0, 0.25))
 	draw_arc(origin, STICK_RADIUS, 0, TAU, 64, Color(1, 1, 1, 0.5), 2.0, true)

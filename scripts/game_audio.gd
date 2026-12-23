@@ -6,6 +6,7 @@ const RATE := 22050
 var music := AudioStreamPlayer.new()
 var _sfx := AudioStreamPlayer.new()
 var _sounds := {}
+var _engine := AudioStreamPlayer.new()
 
 
 func _ready() -> void:
@@ -21,6 +22,104 @@ func _ready() -> void:
 	music.bus = "Music"
 	music.stream = _ambient_loop()
 	add_child(music)
+	_engine.bus = "SFX"
+	_engine.stream = _engine_loop()
+	_engine.volume_db = -12.0
+	add_child(_engine)
+
+
+func engine(on: bool) -> void:
+	if on:
+		_engine.play()
+	else:
+		_engine.stop()
+
+
+func engine_speed(ratio: float) -> void:
+	_engine.pitch_scale = 0.8 + ratio * 1.6
+
+
+func pause_engine(paused: bool) -> void:
+	_engine.stream_paused = paused
+
+
+func _engine_loop() -> AudioStreamWAV:
+	var count := RATE / 2
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	for i in count:
+		var t := float(i) / RATE
+		var sample := sin(TAU * 56.0 * t) + 0.5 * sin(TAU * 112.0 * t + 1.0) + 0.3 * sin(TAU * 168.0 * t)
+		data.encode_s16(i * 2, int(sample * (0.8 + 0.2 * sin(TAU * 28.0 * t)) * 6000.0))
+	return _looped(_wav(data, RATE), count)
+
+
+static func _looped(stream: AudioStreamWAV, frames: int) -> AudioStreamWAV:
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_end = frames
+	return stream
+
+
+## Sea, wind, far-off traffic and the odd gull, for the intro.
+func coast_loop() -> AudioStreamWAV:
+	var rate := 11025
+	var count := rate * 12
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var sea := 0.0
+	var city_hum := 0.0
+	for i in count:
+		var t := float(i) / rate
+		var noise := rng.randf_range(-1.0, 1.0)
+		sea = lerpf(sea, noise, 0.12)
+		city_hum = lerpf(city_hum, noise, 0.01)
+		# Two swells per loop, so it repeats without a jump.
+		var swell := 0.25 + 0.75 * pow(0.5 - 0.5 * cos(TAU * t / 6.0), 2.0)
+		var sample := sea * swell * 9000.0 + city_hum * 9000.0 + noise * 250.0
+		for start in [2.0, 2.45, 7.3, 9.1]:
+			var age: float = t - start
+			if age > 0.0 and age < 0.35:
+				sample += sin(TAU * (1500.0 * age - 900.0 * age * age)) * sin(PI * age / 0.35) * 2600.0
+		data.encode_s16(i * 2, clampi(int(sample), -32000, 32000))
+	return _looped(_wav(data, rate), count)
+
+
+## An original slow theme: minor chords with a simple melody on top.
+func theme() -> AudioStreamWAV:
+	var rate := 11025
+	var bar := rate * 3
+	var chords := [[73.4, 146.8, 174.6, 220.0], [58.3, 116.5, 174.6, 233.1], [65.4, 130.8, 164.8, 196.0], [55.0, 110.0, 164.8, 220.0]]
+	var melody := [440.0, 523.3, 587.3, 523.3, 466.2, 587.3, 698.5, 587.3, 523.3, 659.3, 784.0, 659.3, 440.0, 554.4, 659.3, 880.0]
+	var data := PackedByteArray()
+	data.resize(bar * chords.size() * 2)
+	for c in chords.size():
+		for i in bar:
+			var t := float(i) / rate
+			var pad := 0.0
+			for note in chords[c]:
+				pad += sin(TAU * note * t) + 0.3 * sin(TAU * note * 2.0 * t)
+			var step := fmod(t, 0.75)
+			var lead := sin(TAU * melody[c * 4 + int(t / 0.75) % 4] * t) * exp(-step * 3.0) * minf(step * 60.0, 1.0)
+			var swell := minf(minf(t * 3.0, (3.0 - t) * 3.0), 1.0)
+			data.encode_s16((c * bar + i) * 2, clampi(int((pad * 900.0 + lead * 4000.0) * swell), -32000, 32000))
+	return _looped(_wav(data, rate), bar * chords.size())
+
+
+## Low boom with a burst of noise for the title card.
+func impact() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var count := RATE * 2
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	for i in count:
+		var t := float(i) / RATE
+		var sample := sin(TAU * (70.0 * t - 12.0 * t * t)) * exp(-t * 2.0) * 22000.0
+		sample += rng.randf_range(-1.0, 1.0) * exp(-t * 14.0) * 9000.0
+		data.encode_s16(i * 2, clampi(int(sample), -32000, 32000))
+	return _wav(data, RATE)
 
 
 func play(kind: String) -> void:

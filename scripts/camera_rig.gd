@@ -15,6 +15,8 @@ var camera: Camera3D
 var sensitivity := 1.0
 var orbiting := false
 var _orbit := 0.0
+var vehicle: CharacterBody3D
+var _looked := 0.0
 
 
 func _ready() -> void:
@@ -33,6 +35,18 @@ func _ready() -> void:
 	camera.current = true
 	_arm.add_child(camera)
 	position = target.position + Vector3.UP * 1.55
+
+
+## Follows a car from behind; null returns to the protagonist on foot.
+func follow(car: CharacterBody3D) -> void:
+	if vehicle and is_instance_valid(vehicle):
+		_arm.remove_excluded_object(vehicle.get_rid())
+	vehicle = car
+	if car:
+		_arm.add_excluded_object(car.get_rid())
+		_intro_active = false
+		if _intro:
+			_intro.kill()
 
 
 func play_intro(to_yaw := 0.0) -> void:
@@ -71,10 +85,16 @@ func _process(delta: float) -> void:
 		return
 	if _intro_active:
 		return
-	_arm.spring_length = 4.6
+	_arm.spring_length = 7.0 if vehicle else 4.6
 	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 	var look: Vector2 = (controls.consume_look() + stick * STICK_SPEED * delta) * sensitivity
 	yaw = wrapf(yaw - look.x * SENSITIVITY, -PI, PI)
 	pitch = clampf(pitch - look.y * SENSITIVITY, -1.1, 0.35)
+	var at := target.position + Vector3.UP * 1.55
+	if vehicle:
+		_looked = 1.5 if look != Vector2.ZERO else maxf(_looked - delta, 0.0)
+		if _looked == 0.0 and vehicle.get_real_velocity().length() > 1.0:
+			yaw = lerp_angle(yaw, vehicle.rotation.y + PI, 1.0 - exp(-3.0 * delta))
+		at = vehicle.position + Vector3.UP * 2.0
 	rotation = Vector3(pitch, yaw, 0.0)
-	position = position.lerp(target.position + Vector3.UP * 1.55, 1.0 - exp(-20.0 * delta))
+	position = position.lerp(at, 1.0 - exp(-20.0 * delta))

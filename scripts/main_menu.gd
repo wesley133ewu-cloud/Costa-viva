@@ -4,9 +4,16 @@ extends Control
 const Settings := preload("res://scripts/game_settings.gd")
 const Hero := preload("res://scripts/hero_model.gd")
 const Save := preload("res://scripts/save_game.gd")
-const GREEN := Color("7ed957")
-const WHITE := Color("f2f2ec")
-const GREY := Color("9a9d98")
+const Art := preload("res://scripts/theme.gd")
+const Backdrop := preload("res://scripts/backdrop.gd")
+const MapView := preload("res://scripts/map_view.gd")
+const GREEN := Art.ORANGE
+const WHITE := Art.CREAM
+const GREY := Art.GREY
+# Screens reached from another screen than home.
+const PARENTS := {"confirm": "new", "character": "options"}
+# Settings tabs.
+const TABS: Array[String] = ["Vídeo", "Áudio", "Controles"]
 
 var main: Node
 var screen := "home"
@@ -23,55 +30,58 @@ var _list := VBoxContainer.new()
 var _scroll := ScrollContainer.new()
 var _fade := ColorRect.new()
 var _pause_button: Button
-var _font := FontVariation.new()
+var _font: Font
+var _backdrop := Backdrop.new()
+var _logo := Control.new()
+var _tab := 0
+var _shade := ColorRect.new()
 var _waiting_key := ""
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_font.base_font = ThemeDB.fallback_font
-	_font.variation_embolden = 0.9
-	# Narrow, slanted lettering.
-	_font.variation_transform = Transform2D(Vector2(0.86, 0), Vector2(0.16, 1), Vector2.ZERO)
+	_font = Art.body_font()
 
 	_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_layer)
-	# Dark left band over the live city.
-	var band := TextureRect.new()
-	var fill := GradientTexture2D.new()
-	fill.gradient = Gradient.new()
-	fill.gradient.set_color(0, Color(0, 0, 0, 0.94))
-	fill.gradient.add_point(0.45, Color(0, 0, 0, 0.8))
-	fill.gradient.set_color(2, Color(0, 0, 0, 0.05))
-	band.texture = fill
-	band.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	band.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_layer.add_child(band)
-
+	# The sunset poster before a game starts; the dimmed city while paused.
+	_layer.add_child(_backdrop)
+	_shade.color = Color(0.06, 0.02, 0.05, 0.62)
+	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_layer.add_child(_shade)
 	var column := VBoxContainer.new()
+	column.anchor_left = 0.5
+	column.anchor_right = 0.5
 	column.anchor_bottom = 1.0
-	column.offset_left = 80
-	column.offset_top = 28
-	column.offset_right = 700
-	column.offset_bottom = -24
+	column.offset_left = -430
+	column.offset_top = 14
+	column.offset_right = 430
+	column.offset_bottom = -14
 	column.add_theme_constant_override("separation", 6)
 	_layer.add_child(column)
+	_logo.custom_minimum_size.y = 170
+	_logo.draw.connect(func(): Art.logo(_logo, Vector2(_logo.size.x / 2.0, _logo.size.y * 0.45), 120))
+	column.add_child(_logo)
 	_style_label(_title, 76, WHITE)
-	_title.text = "COSTA VIVA"
-	_title.add_theme_color_override("font_outline_color", Color("1d5c2e"))
-	_title.add_theme_constant_override("outline_size", 14)
+	_title.add_theme_font_override("font", Art.title_font())
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title.add_theme_color_override("font_outline_color", Art.INK)
+	_title.add_theme_constant_override("outline_size", 16)
 	column.add_child(_title)
 	_style_label(_heading, 24, GREEN)
+	_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(_heading)
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.follow_focus = true
 	column.add_child(_scroll)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_list.add_theme_constant_override("separation", 2)
+	_list.add_theme_constant_override("separation", 4)
 	_scroll.add_child(_list)
 	_style_label(_notice, 18, Color("ffb454"))
+	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(_notice)
 
 	_pause_button = _button("PAUSAR", pause)
@@ -106,6 +116,19 @@ func show_screen(next: String) -> void:
 	_heading.text = ""
 	_scroll.scroll_vertical = 0
 	_pause_button.text = Settings.t("PAUSAR")
+	var titles := {"load": "Carregar Jogo", "new": "Novo Jogo", "confirm": "Novo Jogo", "options": "Configurações",
+		"character": "Personagem", "stats": "Estatísticas", "credits": "Créditos", "map": "Mapa",
+		"quit": "Sair do Jogo", "died": "Você morreu!"}
+	if next == "home" and has_session:
+		titles.home = "Pausa"
+	_logo.visible = not titles.has(next)
+	_title.visible = titles.has(next)
+	_title.text = Settings.t(titles.get(next, ""))
+	_title.add_theme_color_override("font_color", Art.RED if next == "died" else Art.CREAM)
+	_backdrop.visible = not has_session
+	_backdrop.shade = 0.2
+	_backdrop.queue_redraw()
+	_shade.visible = has_session
 	match next:
 		"home": _build_home()
 		"load", "new": _build_slots()
@@ -113,18 +136,23 @@ func show_screen(next: String) -> void:
 		"character": _build_character()
 		"stats": _build_stats()
 		"credits": _build_credits()
-	if next != "home":
+		"map": _build_map()
+		"quit": _build_quit()
+		"died": _build_died()
+	if not next in ["home", "quit", "died"]:
 		_item("VOLTAR", back)
 	_focus_first()
 
 
 func back() -> void:
 	main.audio.play("back")
+	if screen == "died":
+		return
 	if screen == "home":
 		if has_session:
 			resume()
 		return
-	show_screen({"confirm": "new", "character": "options"}.get(screen, "home"))
+	show_screen(PARENTS.get(screen, "home"))
 
 
 ## Continues the current session, or the latest save, or starts a new game.
@@ -188,15 +216,52 @@ func _set_playing(playing: bool) -> void:
 
 
 func _build_home() -> void:
-	_item("CONTINUAR" if has_session else "INICIAR JOGO", start)
-	_item("CARREGAR JOGO", show_screen.bind("load"))
-	_item("NOVO JOGO", show_screen.bind("new"))
-	_item("OPÇÕES", show_screen.bind("options"))
-	_item("ESTATÍSTICAS", show_screen.bind("stats"))
-	_item("CRÉDITOS", show_screen.bind("credits"))
+	if has_session:
+		_item("Continuar", resume)
+		_item("Mapa", show_screen.bind("map"))
+		_item("Configurações", show_screen.bind("options"))
+		_item("Carregar Jogo", show_screen.bind("load"))
+		_item("Estatísticas", show_screen.bind("stats"))
+	else:
+		_item("JOGAR", start)
+		_item("CARREGAR JOGO", show_screen.bind("load"))
+		_item("NOVO JOGO", show_screen.bind("new"))
+		_item("CONFIGURAÇÕES", show_screen.bind("options"))
+		_item("ESTATÍSTICAS", show_screen.bind("stats"))
+		_item("CRÉDITOS", show_screen.bind("credits"))
 	# iOS and browsers do not allow an app to close itself.
 	if not OS.has_feature("ios") and not OS.has_feature("web"):
-		_item("SAIR", quit)
+		_item("Sair do Jogo" if has_session else "SAIR", show_screen.bind("quit"))
+
+
+func _build_quit() -> void:
+	_heading.text = Settings.t("Tem certeza que deseja sair?")
+	_item("SIM", quit)
+	_item("NÃO", back)
+	# A double press must not close the game.
+	(_list.get_child(-1) as Button).grab_focus.call_deferred()
+
+
+func _build_map() -> void:
+	var view := MapView.new()
+	view.main = main
+	_list.add_child(view)
+
+
+func _build_died() -> void:
+	_item("TENTAR NOVAMENTE", func():
+		show_screen("home")
+		resume())
+	_item("MENU PRINCIPAL", func():
+		save()
+		has_session = false
+		show_screen("home"))
+
+
+## Shown by the game when the protagonist is knocked out.
+func die() -> void:
+	_set_playing(false)
+	show_screen("died")
 
 
 func quit() -> void:
@@ -234,30 +299,40 @@ func _confirm_overwrite(target_slot: int) -> void:
 
 
 func _build_options() -> void:
-	_heading.text = Settings.t("OPÇÕES")
+	var tabs := HBoxContainer.new()
+	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
+	for i in TABS.size():
+		var tab := _button(Settings.t(TABS[i]), func():
+			_tab = i
+			show_screen("options"), 26)
+		tab.custom_minimum_size.x = 190
+		if i == _tab:
+			tab.add_theme_color_override("font_color", Art.ORANGE)
+		tabs.add_child(tab)
+	_list.add_child(tabs)
 	var levels := ["Baixo", "Médio", "Alto"]
-	_option(Settings.t("PERSONAGEM"), show_screen.bind("character"))
-	_choice("Gráficos", "quality", levels)
-	_choice("Resolução", "resolution", ["60%", "75%", "100%"])
-	_choice("Texturas", "textures", levels)
-	_choice("Distância de visão", "distance", levels)
-	_step("Volume dos efeitos", "sfx", 0.0, 1.0, 0.2)
-	_step("Volume da música", "music", 0.0, 1.0, 0.25)
-	_step("Sensibilidade da câmera", "sensitivity", 0.5, 2.0, 0.25)
-	_option("%s: %s" % [Settings.t("Idioma"), "English" if Settings.values.language == "en" else "Português"],
-		func(): _change("language", "pt" if Settings.values.language == "en" else "en"))
-	var label := Label.new()
-	_style_label(label, 22, GREEN)
-	label.text = Settings.t("CONTROLES")
-	_list.add_child(label)
-	for action in Settings.ACTIONS:
-		_option("%s: %s" % [Settings.t(Settings.ACTIONS[action][1]),
-			OS.get_keycode_string(Settings.keys[action])], _wait_for_key.bind(action))
-	var help := Label.new()
-	_style_label(help, 16, GREY)
-	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	help.text = Settings.t("Controle: analógicos movem e olham, A pula, B soca, X ou RB correm, Start pausa.")
-	_list.add_child(help)
+	match _tab:
+		0:
+			_choice("Gráficos", "quality", levels)
+			_choice("Resolução", "resolution", ["60%", "75%", "100%"])
+			_choice("Texturas", "textures", levels)
+			_choice("Distância de visão", "distance", levels)
+			_option(Settings.t("PERSONAGEM"), show_screen.bind("character"))
+			_option("%s: %s" % [Settings.t("Idioma"), "English" if Settings.values.language == "en" else "Português"],
+				func(): _change("language", "pt" if Settings.values.language == "en" else "en"))
+		1:
+			_step("Volume dos efeitos", "sfx", 0.0, 1.0, 0.2)
+			_step("Volume da música", "music", 0.0, 1.0, 0.25)
+		2:
+			_step("Sensibilidade da câmera", "sensitivity", 0.5, 2.0, 0.25)
+			for action in Settings.ACTIONS:
+				_option("%s: %s" % [Settings.t(Settings.ACTIONS[action][1]),
+					OS.get_keycode_string(Settings.keys[action])], _wait_for_key.bind(action))
+			var help := Label.new()
+			_style_label(help, 16, GREY)
+			help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			help.text = Settings.t("Controle: analógicos movem e olham, A pula, B soca, X ou RB correm, Start pausa.")
+			_list.add_child(help)
 
 
 func _choice(caption: String, key: String, names: Array) -> void:
@@ -363,6 +438,7 @@ func _build_credits() -> void:
 	_text("%s: Godot Engine (godotengine.org/license)" % Settings.t("Motor"))
 	_text("%s: Quaternius (quaternius.com), CC0" % Settings.t("Modelo"))
 	_text("%s: Quaternius; Kay Lousberg; Kayque Rotondo; Gravy Assets, CC0" % Settings.t("Cidade"))
+	_text("CostaTitle: KaTeX Fraktur, SIL OFL 1.1")
 
 
 func _text(value: String) -> void:
@@ -393,25 +469,27 @@ func _style_label(label: Label, font_size: int, color: Color) -> void:
 func _button(caption: String, action: Callable, font_size := 34) -> Button:
 	var button := Button.new()
 	button.text = caption
-	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	button.add_theme_font_override("font", _font)
 	button.add_theme_font_size_override("font_size", font_size)
-	var plain := StyleBoxEmpty.new()
-	plain.set_content_margin_all(4)
-	plain.content_margin_left = 16
-	var marked := StyleBoxFlat.new()
-	marked.bg_color = Color(0.18, 0.55, 0.2, 0.35)
-	marked.border_color = GREEN
-	marked.border_width_left = 8
-	marked.set_content_margin_all(4)
-	marked.content_margin_left = 28
-	for state in ["normal", "hover", "pressed", "disabled"]:
+	var plain := StyleBoxFlat.new()
+	plain.bg_color = Color(Art.INK, 0.78)
+	plain.border_color = Color(Art.CREAM, 0.18)
+	plain.set_border_width_all(2)
+	plain.set_content_margin_all(5)
+	plain.content_margin_left = 24
+	plain.content_margin_right = 24
+	var marked: StyleBoxFlat = plain.duplicate()
+	marked.bg_color = Art.CREAM
+	marked.border_color = Art.ORANGE
+	for state in ["normal", "disabled"]:
 		button.add_theme_stylebox_override(state, plain)
-	button.add_theme_stylebox_override("focus", marked)
-	button.add_theme_color_override("font_color", GREY)
-	button.add_theme_color_override("font_disabled_color", Color("565955"))
+	for state in ["hover", "pressed", "focus"]:
+		button.add_theme_stylebox_override(state, marked)
+	button.add_theme_color_override("font_color", WHITE)
+	button.add_theme_color_override("font_disabled_color", Color("6d5f5c"))
 	for state in ["font_focus_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
-		button.add_theme_color_override(state, WHITE)
+		button.add_theme_color_override(state, Art.INK)
 	button.pressed.connect(action)
 	return button
 

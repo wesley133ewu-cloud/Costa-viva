@@ -11,9 +11,12 @@ func _initialize() -> void:
 const Settings := preload("res://scripts/game_settings.gd")
 const Hero := preload("res://scripts/hero_model.gd")
 const Save := preload("res://scripts/save_game.gd")
+const Intro := preload("res://scripts/intro.gd")
+const Drive := preload("res://scripts/drive.gd")
 
 
 func _run() -> void:
+	Intro.enabled = false
 	# Never touch a real player's files.
 	Settings.path = "user://test_settings.cfg"
 	Save.folder = "user://test_saves"
@@ -69,6 +72,8 @@ func _run() -> void:
 	await _test_relief(main)
 	await _test_centre(main)
 	await _test_life(main)
+	await _test_drive(main)
+	await _test_intro(main)
 	var Hud := load("res://scripts/hud.gd")
 	_check(Hud.clock(PI / 2.0) == "12:00" and Hud.clock(0.0) == "06:00", "HUD clock follows the sun")
 	print("FAILED: %d" % _failures if _failures else "ALL OK")
@@ -99,7 +104,7 @@ func _test_menu(main: Node) -> void:
 		a.pressed = pressed
 		root.push_input(a)
 	await _layout()
-	_check(menu.screen == "load", "gamepad A confirms")
+	_check(menu.screen == "map", "gamepad A confirms")
 	var b := InputEventJoypadButton.new()
 	b.button_index = JOY_BUTTON_B
 	b.pressed = true
@@ -152,8 +157,8 @@ func _test_hills_and_gangs(main: Node) -> void:
 	var player = main.player
 	var gangs = main.gangs
 	menu.new_game(1)
-	player.position = Vector3(200, 60, -620)
-	await _frames(240)
+	player.position = Vector3(40, 130, -650)
+	await _frames(420)
 	_check(player.is_on_floor() and player.position.y > 10.0, "player stands on the hill")
 	for gang in 2:
 		var member: Dictionary = gangs.members[gang * 4]
@@ -173,11 +178,19 @@ func _test_hills_and_gangs(main: Node) -> void:
 	player.take_damage(200.0)
 	_check(player.health == 100.0 and player.position.distance_to(Vector3(8.5, 0.2, 160)) < 0.1
 		and not gangs.any_hostile(), "a knocked out player returns to the start")
+	await _frames(2)
+	_check(main.menu.screen == "died" and not main.menu.is_playing, "the knock-out screen shows")
+	main.menu.show_screen("home")
+	main.menu.resume()
 
 
 func _test_outskirts(main: Node) -> void:
 	main.menu.new_game(1)
 	var player = main.player
+	player.position = Vector3(190, 130, -599)
+	player.velocity = Vector3.ZERO
+	await _frames(300)
+	_check(player.is_on_floor() and player.position.y > 60.0, "the peak is solid and tall")
 	for place in [["park", Vector3(-450, 1, -200)], ["airport", Vector3(450, 1, -200)],
 			["harbor", Vector3(420, 1, 20)], ["pier", Vector3(-150, 1, 480)]]:
 		player.position = place[1]
@@ -250,6 +263,52 @@ func _test_life(main: Node) -> void:
 		moving += 1 if life.cars[i].node.position.distance_to(before[i]) > 2.0 else 0
 	_check(moving >= life.cars.size() / 2, "traffic drives around the player")
 	_check(life.people[0].node.position != walker, "pedestrians walk")
+
+
+func _test_drive(main: Node) -> void:
+	_check(Drive.next_speed(0.0, 1.0, 28.0, 1.0) > 5.0 and Drive.next_speed(10.0, -1.0, 28.0, 0.1) < 10.0
+		and Drive.next_speed(0.0, -1.0, 28.0, 5.0) == -Drive.REVERSE_SPEED, "throttle, brake and reverse")
+	main.menu.resume()
+	main.drive.reset()
+	var spot: Dictionary = main.city.parked[0]
+	main.player.position = (spot.at as Transform3D).origin + Vector3(0, 0.3, 0)
+	main.controls._use = true
+	await _frames(5)
+	_check(main.drive.car != null and main.player.seated, "player gets into a parked car")
+	_check(spot.solid.disabled, "the parked car leaves its spot")
+	# Put it on an open street and drive.
+	main.drive.car.position = Vector3(3.5, 0.1, 230)
+	main.drive.car.rotation.y = PI
+	await _frames(60)
+	var from: Vector3 = main.drive.car.position
+	main.controls._holds = {0: "gas"}
+	await _frames(90)
+	_check(from.z - main.drive.car.position.z > 4.0 and main.player.position == main.drive.car.position,
+		"the car drives forward with the player")
+	var heading: float = main.drive.car.rotation.y
+	main.controls._holds = {0: "gas", 1: "right"}
+	await _frames(20)
+	_check(angle_difference(heading, main.drive.car.rotation.y) < -0.05, "steering right turns right")
+	main.controls._holds = {}
+	main.drive.speed = 0.0
+	await _frames(5)
+	main.controls._use = true
+	await _frames(20)
+	_check(main.drive.car == null and not main.player.seated and main.player.model.visible, "player gets out")
+	main.controls._use = true
+	await _frames(5)
+	_check(main.drive.car != null, "the car left behind can be taken again")
+	main.drive.reset()
+	_check(not spot.solid.disabled and main.drive.car == null, "reset returns parked cars")
+
+
+func _test_intro(main: Node) -> void:
+	main._play_intro()
+	await _frames(5)
+	_check(main.intro.time > 0.0 and not main.menu.visible, "intro runs before the menu")
+	main.intro.finish()
+	await _frames(2)
+	_check(main.menu.visible and main.camera_rig.camera.current, "skipping the intro opens the menu")
 
 
 func _layout() -> void:

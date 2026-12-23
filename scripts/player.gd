@@ -18,6 +18,8 @@ var model: Node3D
 var model_animation_player: AnimationPlayer
 var model_id := ""
 var health := 100.0
+var seated := false
+var _collider: CollisionShape3D
 var _calm_time := 0.0
 var _clips := {}
 var _turned := false
@@ -38,6 +40,7 @@ func _ready() -> void:
 	collider.shape = shape
 	collider.position.y = 0.9
 	add_child(collider)
+	_collider = collider
 
 	set_model(model_id, _turned)
 
@@ -111,7 +114,32 @@ func _physics_process(delta: float) -> void:
 	else:
 		_play_character_animation("idle")
 
+## Plays the sit-down clip beside the door, then stays hidden inside the car.
+func seat(_car: Node3D) -> void:
+	seated = true
+	set_physics_process(false)
+	_collider.disabled = true
+	velocity = Vector3.ZERO
+	if model_animation_player.has_animation("Sitting_Enter"):
+		model_animation_player.play("Sitting_Enter", 0.12)
+	get_tree().create_timer(0.55).timeout.connect(func():
+		if seated:
+			model.visible = false)
+
+
+func stand(at: Vector3) -> void:
+	seated = false
+	position = at
+	_collider.disabled = false
+	model.visible = true
+	_play_character_animation("idle")
+	set_physics_process(true)
+
+
 func take_damage(amount: float) -> void:
+	# The car protects its driver.
+	if seated:
+		return
 	_calm_time = 0.0
 	health = maxf(health - amount, 0.0)
 	if health == 0.0:

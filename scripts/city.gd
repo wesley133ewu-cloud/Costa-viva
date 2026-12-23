@@ -67,6 +67,12 @@ var _stream_target: Node3D
 var _stream_timer := 0.0
 ## Transform and size of every street house, for tests.
 var houses: Array[Dictionary] = []
+## Every parked car, so the player can take it: instance in the chunk's MultiMesh plus its collider.
+var parked: Array[Dictionary] = []
+# Tall original peak in the northern range, drivable (about 35 degrees at most).
+const PEAK := Vector2(190.0, 215.0) # x, meters north of the grid
+const PEAK_RADIUS := 170.0
+const PEAK_HEIGHT := 70.0
 var _parts := {}
 # Plain models exist once in memory and are repeated per chunk with a MultiMesh.
 var _shared := {}
@@ -101,7 +107,9 @@ static func district_name(z: float) -> String:
 ## Ground height north of the city: flat behind the last street, then rolling hills.
 static func hill_height(x: float, z: float) -> float:
 	var depth := -HALF - z
-	return smoothstep(30.0, 240.0, depth) * (26.0 + 12.0 * sin(x * 0.011) + 7.0 * cos(x * 0.027 + depth * 0.019))
+	var rolling := smoothstep(30.0, 240.0, depth) * (26.0 + 12.0 * sin(x * 0.011) + 7.0 * cos(x * 0.027 + depth * 0.019))
+	var peak := Vector2(x - PEAK.x, depth - PEAK.y).length() / PEAK_RADIUS
+	return rolling + (PEAK_HEIGHT * (0.5 + 0.5 * cos(PI * peak)) if peak < 1.0 else 0.0)
 
 
 ## Builds the city a little per frame, so phones keep responding. `progress` gets 0..1.
@@ -910,8 +918,12 @@ func _car(at: Vector3, turn: float) -> void:
 	var back := at - heading.z * 1.5
 	var pitch := atan2(relief(front.x, front.z) - relief(back.x, back.z), 3.0)
 	_xf = Transform3D(heading * Basis(Vector3.RIGHT, -pitch), _lifted(at))
-	var size := _model(_car_file(CARS[_rng.randi() % CARS.size()]), Vector3.ZERO, 1.0, {}, "car")
+	var car: String = CARS[_rng.randi() % CARS.size()]
+	var size := _model(_car_file(car), Vector3.ZERO, 1.0, {}, "car")
 	_collide(Vector3(0, size.y / 2.0, 0), size)
+	var id := _car_file(car) + "car"
+	parked.append({"car": car, "id": id, "chunk": _chunk, "index": _instances[id].size() - 1,
+		"at": _xf, "solid": _solids.get_child(-1)})
 	_xf = previous
 
 
@@ -1333,6 +1345,7 @@ func _end_chunk() -> void:
 		var instance := MultiMeshInstance3D.new()
 		instance.multimesh = multimesh
 		instance.position = center
+		instance.set_meta("model", id)
 		if _chunk in _chunks:
 			instance.visibility_range_end = shared.range
 		_chunk.add_child(instance)

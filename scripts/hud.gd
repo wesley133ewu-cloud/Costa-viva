@@ -63,6 +63,8 @@ func _draw() -> void:
 	if _district_time > 0.0:
 		var alpha := minf(_district_time, 1.0)
 		_text(Vector2(size.x / 2.0, size.y - 40), _district, 40, Color(0.93, 0.9, 0.78, alpha), false, true)
+	if main.drive.car:
+		_text(Vector2(right, 210), "%d km/h" % int(absf(main.drive.speed) * 3.6), 40, Color("f4e7cd"), true)
 	_text(Vector2(26, RADIUS * 2 + 62), "%d FPS" % Engine.get_frames_per_second(), 16, Color("f1eee2"))
 
 

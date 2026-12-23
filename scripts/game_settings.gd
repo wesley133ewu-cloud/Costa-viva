@@ -5,6 +5,7 @@ const ACTIONS := {
 	"move_forward": [KEY_W, "Frente"], "move_back": [KEY_S, "Trás"],
 	"move_left": [KEY_A, "Esquerda"], "move_right": [KEY_D, "Direita"],
 	"run": [KEY_SHIFT, "Correr"], "jump": [KEY_SPACE, "Pular"], "punch": [KEY_F, "Soco"],
+	"interact": [KEY_E, "Entrar/sair do carro"],
 }
 const CHOICES := {"quality": 3, "resolution": 3, "textures": 3, "distance": 3}
 const DEFAULTS := {"quality": 2, "resolution": 2, "textures": 2, "distance": 1,
@@ -24,6 +25,17 @@ const ENGLISH := {
 	"Direita": "Right", "Correr": "Run", "Pular": "Jump", "Pressione uma tecla": "Press a key",
 	"Controle: analógicos movem e olham, A pula, B soca, X ou RB correm, Start pausa.":
 		"Gamepad: sticks move and look, A jumps, B punches, X or RB run, Start pauses.",
+	"ENTRAR": "ENTER", "ACELERAR": "GAS", "FREIO/RÉ": "BRAKE", "Entrar/sair do carro": "Enter/leave car",
+	"JOGAR": "PLAY", "CONFIGURAÇÕES": "SETTINGS", "Configurações": "Settings", "Pausa": "Paused",
+	"Continuar": "Resume", "MAPA": "MAP", "Mapa": "Map", "Créditos": "Credits", "Estatísticas": "Statistics",
+	"Carregar Jogo": "Load Game", "Novo Jogo": "New Game", "Sair do Jogo": "Quit Game", "SIM": "YES", "NÃO": "NO",
+	"Tem certeza que deseja sair?": "Are you sure you want to quit?", "Personagem": "Character",
+	"Vídeo": "Video", "Áudio": "Audio", "Controles": "Controls", "MENU PRINCIPAL": "MAIN MENU",
+	"Você morreu!": "You died!", "TENTAR NOVAMENTE": "TRY AGAIN", "Carregando...": "Loading...",
+	"Dica:": "Tip:", "PULAR INTRODUÇÃO": "SKIP INTRO",
+	"PRESSIONE QUALQUER TECLA PARA CONTINUAR": "PRESS ANY KEY TO CONTINUE",
+	"Entre em qualquer carro parado ou do trânsito.": "Take any parked or passing car.",
+	"Você": "You", "Gangues": "Gangs",
 	"VIDA": "HEALTH", "TERRITÓRIO": "TURF", "Soco": "Punch", "SOCO": "PUNCH", "PERSONAGEM": "CHARACTER", "Modelo": "Model",
 	"Padrão": "Default", "Clássico": "Classic", "Virar de costas": "Turn around",
 	"Sim": "Yes", "Não": "No", "IMPORTAR GLB / GLTF": "IMPORT GLB / GLTF",
@@ -101,7 +113,7 @@ static func _apply_input() -> void:
 		"look_up": [JOY_AXIS_RIGHT_Y, -1.0], "look_down": [JOY_AXIS_RIGHT_Y, 1.0],
 		"look_left": [JOY_AXIS_RIGHT_X, -1.0], "look_right": [JOY_AXIS_RIGHT_X, 1.0]}
 	var buttons := {"jump": [JOY_BUTTON_A], "run": [JOY_BUTTON_X, JOY_BUTTON_RIGHT_SHOULDER],
-		"punch": [JOY_BUTTON_B], "pause": [JOY_BUTTON_START]}
+		"punch": [JOY_BUTTON_B], "interact": [JOY_BUTTON_Y], "pause": [JOY_BUTTON_START]}
 	for action in ACTIONS.keys() + ["look_up", "look_down", "look_left", "look_right", "pause"]:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action, 0.2)

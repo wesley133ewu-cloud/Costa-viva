@@ -25,6 +25,9 @@ func _ready() -> void:
 	var template: Node3D = built.node
 	for i in PEOPLE:
 		var model: Node3D = template.duplicate()
+		# Not everyone is the same height or build.
+		var girth := _rng.randf_range(0.9, 1.1)
+		model.scale *= Vector3(girth, _rng.randf_range(0.93, 1.06), girth)
 		var shirt := SHIRTS[i % SHIRTS.size()]
 		for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -43,7 +46,8 @@ func _ready() -> void:
 		var body := AnimatableBody3D.new()
 		body.sync_to_physics = false
 		var model := MeshInstance3D.new()
-		model.mesh = city.car_mesh(City.CARS[i % City.CARS.size()])
+		var car_name: String = City.CARS[i % City.CARS.size()]
+		model.mesh = city.car_mesh(car_name)
 		body.add_child(model)
 		var shape := BoxShape3D.new()
 		shape.size = Vector3(1.9, 1.5, 4.3)
@@ -52,7 +56,7 @@ func _ready() -> void:
 		collider.position.y = 0.8
 		body.add_child(collider)
 		add_child(body)
-		cars.append({"node": body, "way": Vector3.FORWARD, "speed": _rng.randf_range(6.0, 9.0)})
+		cars.append({"node": body, "name": car_name, "way": Vector3.FORWARD, "speed": _rng.randf_range(6.0, 9.0)})
 	for person in people:
 		_place(person, SIDEWALK, false, 8.0)
 	for car in cars:
@@ -112,7 +116,7 @@ func _physics_process(delta: float) -> void:
 		animation.active = next.distance_to(player.position) < 60.0
 		if animation.current_animation != person.clip:
 			animation.play(person.clip)
-	for i in CARS:
+	for i in cars.size():
 		var car := cars[i]
 		var node: Node3D = car.node
 		var way: Vector3 = car.way
@@ -135,7 +139,7 @@ func _blocked(index: int) -> bool:
 	var way: Vector3 = cars[index].way
 	if _ahead(at, way, player.position, 8.0):
 		return true
-	for i in CARS:
+	for i in cars.size():
 		if i != index and _ahead(at, way, cars[i].node.position, 7.0) and (cars[i].way == way or i < index):
 			return true
 	return false
