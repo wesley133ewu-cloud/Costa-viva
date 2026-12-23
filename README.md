@@ -50,7 +50,7 @@ Sons e música são gerados por `scripts/game_audio.gd`.
 O modelo precisa ter animações de parado e andar, ou usar o esqueleto da Universal Animation Library.
 Corpo e animações padrão: [Quaternius](https://quaternius.com), CC0. A roupa foi pintada na textura.
 
-Casas, prédios e árvores: [Quaternius](https://quaternius.com), CC0. Carros: [Rally Cars Low Poly](https://kkyqr.itch.io/rally-cars-low-poly-3d-models), de Kayque Rotondo, CC0. Postes e bancos: [KayKit City Builder Bits](https://www.kaylousberg.com), de Kay Lousberg, CC0. Licenças em `assets/models/`.
+Casas e prédios: [Quaternius](https://quaternius.com), CC0. Árvores: [PSX Trees](https://gravyassets.itch.io), da Gravy Assets, CC0. Carros: [Rally Cars Low Poly](https://kkyqr.itch.io/rally-cars-low-poly-3d-models), de Kayque Rotondo, CC0. Postes e bancos: [KayKit City Builder Bits](https://www.kaylousberg.com), de Kay Lousberg, CC0. Licenças em `assets/models/`.
 
 ## Cidade
 Mapa original em estilo de 2004: centro com arranha-céus, viaduto, quadras, bairros, parque com lago,

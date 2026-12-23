@@ -1,31 +1,33 @@
 extends CanvasLayer
-## Cinematic original loading screen for Costa Viva.
+## Loading screen: illustrated panels made from the game itself (tools/make_loading_art.py).
 
 const Settings := preload("res://scripts/game_settings.gd")
 
+const ART: Array[Texture2D] = [preload("res://assets/ui/load_1.jpg"), preload("res://assets/ui/load_2.jpg"),
+	preload("res://assets/ui/load_3.jpg")]
+# Panel placement as fractions of the screen.
+const PANELS: Array[Rect2] = [Rect2(0.03, 0.05, 0.36, 0.9), Rect2(0.41, 0.05, 0.56, 0.42),
+	Rect2(0.41, 0.49, 0.56, 0.34)]
+const TIPS: Array[String] = [
+	"Cada bairro tem sua gangue. Bata em um e o grupo todo reage.",
+	"O radar mostra carros, gangues e o norte.",
+	"Se o jogo engasgar, diminua a distância de visão nas opções.",
+]
+
 var _progress := 0.0
 var _panel: Control
-var _background: GradientTexture2D
+var _font := FontVariation.new()
 
 
 func _ready() -> void:
 	layer = 100
-	var sky := Gradient.new()
-	sky.set_color(0, Color("#f5a36e"))
-	sky.add_point(0.42, Color("#d95d55"))
-	sky.add_point(1.0, Color("#29243c"))
-	_background = GradientTexture2D.new()
-	_background.gradient = sky
-	_background.fill_from = Vector2(0.5, 0.0)
-	_background.fill_to = Vector2(0.5, 1.0)
+	_font.base_font = ThemeDB.fallback_font
+	_font.variation_embolden = 1.2
+	_font.variation_transform = Transform2D(Vector2(0.9, 0), Vector2(0.18, 1), Vector2.ZERO)
 	_panel = Control.new()
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_panel.draw.connect(_draw_screen)
-	_panel.set_process(true)
-	_panel.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_panel)
-	_panel.set_process(true)
-	_panel.process_mode = Node.PROCESS_MODE_ALWAYS
 
 
 func set_progress(value: float) -> void:
@@ -43,38 +45,32 @@ func dismiss() -> void:
 
 
 func _draw_screen() -> void:
-	var size := get_viewport().get_visible_rect().size
-	var w := size.x
-	var h := size.y
-	_panel.draw_texture_rect(_background, Rect2(Vector2.ZERO, size), false)
-	_panel.draw_circle(Vector2(w * 0.77, h * 0.34), h * 0.105, Color("#ffd9a0"))
-	_panel.draw_circle(Vector2(w * 0.77, h * 0.34), h * 0.13, Color(1.0, 0.72, 0.46, 0.13))
-	# Distant coastal skyline.
-	for i in range(18):
-		var x := float(i) * w / 17.0
-		var bw := w * (0.025 + float((i * 7) % 5) * 0.008)
-		var bh := h * (0.12 + float((i * 11) % 7) * 0.035)
-		_panel.draw_rect(Rect2(x, h * 0.59 - bh, bw, bh), Color("#514052"))
-		for win in range(2, 6):
-			var wy := h * 0.59 - bh + float(win) * h * 0.025
-			if wy < h * 0.58:
-				_panel.draw_rect(Rect2(x + bw * 0.25, wy, maxf(2.0, bw * 0.12), h * 0.008), Color(1.0, 0.72, 0.43, 0.55))
-	# Dark foreground coast and palms.
-	_panel.draw_colored_polygon(PackedVector2Array([Vector2(0,h*0.72),Vector2(w*0.2,h*0.68),Vector2(w*0.42,h*0.73),Vector2(w*0.66,h*0.69),Vector2(w,h*0.72),Vector2(w,h),Vector2(0,h)]), Color("#191c2c"))
-	for px in [w * 0.12, w * 0.9]:
-		_panel.draw_line(Vector2(px,h*0.78),Vector2(px-w*0.018,h*0.37),Color("#171b29"),maxf(4.0,w*0.006),true)
-		for a in range(6):
-			var angle := -PI * 0.92 + float(a) * PI * 0.19
-			var tip := Vector2(px-w*0.018,h*0.37)+Vector2(cos(angle)*w*0.075,sin(angle)*h*0.095)
-			_panel.draw_line(Vector2(px-w*0.018,h*0.37),tip,Color("#171b29"),maxf(3.0,w*0.004),true)
-	var title_font := ThemeDB.fallback_font
-	var title_size := int(clampf(w * 0.065, 28.0, 72.0))
-	_panel.draw_string(title_font, Vector2(w*0.075,h*0.19), "COSTA VIVA", HORIZONTAL_ALIGNMENT_LEFT, -1, title_size, Color("#fff0d7"))
-	_panel.draw_string(title_font, Vector2(w*0.08,h*0.235), Settings.t("UMA NOVA COSTA, UMA NOVA HISTÓRIA"), HORIZONTAL_ALIGNMENT_LEFT, -1, int(title_size*0.22), Color("#ffe0c4"))
-	var bar_x := w * 0.08
-	var bar_y := h * 0.88
-	var bar_w := w * 0.36
-	_panel.draw_rect(Rect2(bar_x,bar_y,bar_w,5),Color(1,1,1,0.3))
-	_panel.draw_rect(Rect2(bar_x,bar_y,bar_w*_progress,5),Color("#ffd29b"))
-	_panel.draw_string(title_font, Vector2(bar_x,bar_y+28), Settings.t("PREPARANDO SUA JORNADA"), HORIZONTAL_ALIGNMENT_LEFT, -1, int(title_size*0.18), Color("#f6dfca"))
-	_panel.draw_string(title_font, Vector2(bar_x+bar_w,bar_y+28), str(int(_progress*100.0))+"%", HORIZONTAL_ALIGNMENT_RIGHT, -1, int(title_size*0.18), Color("#f6dfca"))
+	var size := _panel.size
+	_panel.draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK)
+	for i in ART.size():
+		var frame := Rect2(PANELS[i].position * size, PANELS[i].size * size)
+		_panel.draw_rect(frame.grow(5), Color("e9e2cf"))
+		_panel.draw_texture_rect_region(ART[i], frame, _cover(ART[i].get_size(), frame.size))
+	var title := int(size.y * 0.15)
+	_text(Vector2(size.x * 0.965, size.y * 0.8), "COSTA VIVA", title, Color("f4efe0"), true)
+	var bar := Rect2(size.x * 0.41, size.y * 0.87, size.x * 0.56, size.y * 0.028)
+	_panel.draw_rect(bar.grow(3), Color("e9e2cf"))
+	_panel.draw_rect(bar, Color("26261f"))
+	_panel.draw_rect(Rect2(bar.position, Vector2(bar.size.x * _progress, bar.size.y)), Color("e0a526"))
+	var small := int(size.y * 0.03)
+	_text(Vector2(bar.position.x, size.y * 0.945), Settings.t(TIPS[mini(int(_progress * TIPS.size()), TIPS.size() - 1)]),
+		small, Color("cfc8b4"))
+	_text(Vector2(bar.end.x, size.y * 0.985), "%d%%" % int(_progress * 100.0), small, Color("f4efe0"), true)
+
+
+## The part of an image that fills `frame` without stretching.
+static func _cover(image: Vector2, frame: Vector2) -> Rect2:
+	var used := frame * minf(image.x / frame.x, image.y / frame.y)
+	return Rect2((image - used) / 2.0, used)
+
+
+func _text(at: Vector2, text: String, font_size: int, color: Color, align_right := false) -> void:
+	if align_right:
+		at.x -= _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	_panel.draw_string_outline(_font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, maxi(4, font_size / 4), Color.BLACK)
+	_panel.draw_string(_font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)

@@ -73,6 +73,7 @@ var _shared := {}
 var _instances := {}
 var _last_frame := 0
 var _textures := {}
+var _cutouts := {}
 # Anything shorter than this stops being drawn SMALL_RANGE meters away.
 const SMALL_HEIGHT := 2.0
 const SMALL_RANGE := 90.0
@@ -312,8 +313,8 @@ func _backyards(center: Vector3) -> void:
 		if pick < 0.55:
 			_plant(at)
 		elif pick < 0.8:
-			var file := "quaternius/Bush_1.glb"
-			_model(file, _lifted(at), _rng.randf_range(1.2, 2.0) / _load_model(file).box.size.y)
+			var file := "psx/psx_bush.glb"
+			_model(file, _lifted(at), _rng.randf_range(1.2, 2.0) / _load_model(file).box.size.y, {}, "tree")
 		else:
 			_prop(["box_A", "box_B", "trash_A", "trash_B", "dumpster"][_rng.randi() % 5], at, _rng.randf_range(0, TAU), 4.5)
 
@@ -333,10 +334,9 @@ func _lot(at: Vector3, turn: float, poor: bool) -> void:
 			_cross("bush", _on_slope(Vector3(x, 0, front - _rng.randf_range(0.8, 2.6))), Vector2(1.6, 1.3))
 	for x in [-7.0, -2.8, 3.0, 6.4]:
 		if _rng.randf() < 0.45:
-			var plant: String = ["Plant_1", "Plant_3", "Bush_1"][_rng.randi() % 3]
-			var file := "quaternius/%s.glb" % plant
+			var file: String = "psx/psx_%s.glb" % ["fern", "bush"][_rng.randi() % 2]
 			var tall: float = _load_model(file).box.size.y
-			_model(file, _on_slope(Vector3(x, 0, front - _rng.randf_range(0.6, 1.4))), _rng.randf_range(0.9, 1.4) / tall)
+			_model(file, _on_slope(Vector3(x, 0, front - _rng.randf_range(0.6, 1.4))), _rng.randf_range(0.7, 1.1) / tall, {}, "tree")
 	var yard := _xf
 	yard.origin.y = at.y
 	_xf = Transform3D.IDENTITY
@@ -425,12 +425,13 @@ func _append(batches: Dictionary, model: Dictionary, place: Transform3D, tints: 
 	for part in model.parts:
 		var skin: String = SKINS.get(part.name, "") if key == "paint" else ""
 		var target := key if skin == "" else skin
-		if key == "car":
-			# Textured parts (body, wheels) keep their image; the rest is flat colour.
+		if key == "car" or key == "tree":
+			# Textured parts keep their image; the rest is flat colour.
 			target = "paint"
 			if part.texture != null:
 				target = "tex:" + part.texture.resource_path
 				_textures[target] = part.texture
+				_cutouts[target] = part.cutout
 		var batch := _batch(batches, target)
 		var first: int = batch.v.size()
 		var points: PackedVector3Array = place * (part.vertices as PackedVector3Array)
@@ -481,6 +482,7 @@ func _load_model(file: String) -> Dictionary:
 			for v in vertices:
 				box = AABB(v, Vector3.ZERO) if box.size == Vector3.ZERO and box.position == Vector3.ZERO else box.expand(v)
 			parts.append({"name": material.resource_name, "color": material.albedo_color, "texture": material.albedo_texture,
+				"cutout": material.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED,
 				"vertices": vertices,
 				"normals": normals, "uvs": uvs, "indices": arrays[Mesh.ARRAY_INDEX]})
 	scene.free()
@@ -866,27 +868,27 @@ func _build_skyline() -> void:
 
 # --- Props ------------------------------------------------------------------
 
+# Trees by Gravy Assets (CC0), modelled in meters.
 func _palm(base: Vector3) -> void:
-	_nature("PalmTree_%d" % _rng.randi_range(1, 4), base, _rng.randf_range(1.9, 2.3), _rng.randf_range(1.5, 1.9))
+	_nature("palm", base, _rng.randf_range(1.0, 1.35))
 
 
 func _tree(base: Vector3) -> void:
-	_nature("CommonTree_%d" % _rng.randi_range(1, 3), base, _rng.randf_range(2.6, 3.4))
+	var pick := _rng.randf()
+	var model := "oak" if pick < 0.6 else ("oak_large" if pick < 0.9 else "cherry_blossom")
+	_nature(model, base, _rng.randf_range(0.9, 1.25))
 
 
-func _nature(model: String, base: Vector3, size: float, stretch := 1.0) -> void:
+func _nature(model: String, base: Vector3, size: float) -> void:
 	var previous := _xf
 	_xf = Transform3D(Basis(Vector3.UP, _rng.randf_range(0, TAU)), _lifted(base))
-	_model("quaternius/%s.glb" % model, Vector3.ZERO, size, {}, "paint", stretch)
+	_model("psx/psx_%s.glb" % model, Vector3.ZERO, size, {}, "tree")
 	_collide(Vector3(0, 1.5, 0), Vector3(0.4, 3, 0.4))
 	_xf = previous
 
 
 func _pine(base: Vector3) -> void:
-	_nature("PineTree_%d" % [1, 3][_rng.randi() % 2], base, _rng.randf_range(2.0, 3.0))
-
-
-
+	_nature(["pine", "spruce", "poplar"][_rng.randi() % 3], base, _rng.randf_range(0.9, 1.3))
 
 
 ## A random street or yard tree.
@@ -1380,6 +1382,10 @@ func _material(key: String) -> StandardMaterial3D:
 			material.emission_enabled = true
 			material.emission = Color(1.0, 0.7, 0.35)
 			material.emission_energy_multiplier = 0.6
+		# Leaf cards are holes plus two sides.
+		if _cutouts.get(key, false):
+			material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_materials[key] = material
 	return _materials[key]
 
