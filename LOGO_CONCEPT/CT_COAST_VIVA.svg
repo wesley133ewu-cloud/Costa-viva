@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900" viewBox="0 0 1200 900">
+<defs>
+  <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6edcf"/><stop offset="1" stop-color="#d8c89f"/></linearGradient>
+  <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".48" stop-color="#d9d9d3"/><stop offset="1" stop-color="#92928d"/></linearGradient>
+  <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur in="SourceAlpha" stdDeviation="12"/><feOffset dx="10" dy="15"/><feComponentTransfer><feFuncA type="linear" slope=".65"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect width="1200" height="900" fill="url(#paper)"/>
+<rect x="34" y="34" width="1132" height="832" fill="none" stroke="#282820" stroke-width="8"/>
+<rect x="53" y="53" width="1094" height="794" fill="none" stroke="#7a6a4c" stroke-width="2"/>
+<g opacity=".13" fill="#303026">
+  <path d="M55 640 L210 500 310 565 450 420 570 545 720 390 850 530 1000 440 1145 570 1145 845 55 845Z"/>
+  <circle cx="970" cy="180" r="92"/><path d="M55 720 Q260 650 450 715 T850 700 T1145 710" fill="none" stroke="#303026" stroke-width="12"/>
+</g>
+<g filter="url(#shadow)" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-weight="900">
+  <text x="600" y="480" font-size="390" letter-spacing="-38" fill="#161714" stroke="#171713" stroke-width="30" paint-order="stroke">CT</text>
+  <text x="600" y="465" font-size="390" letter-spacing="-38" fill="url(#silver)" stroke="#25251f" stroke-width="13" paint-order="stroke">CT</text>
+  <text x="600" y="610" font-size="108" letter-spacing="7" fill="#f7f0dc" stroke="#24231d" stroke-width="18" paint-order="stroke">COAST</text>
+  <text x="600" y="730" font-size="108" letter-spacing="7" fill="#f7f0dc" stroke="#24231d" stroke-width="18" paint-order="stroke">VIVA</text>
+</g>
+<path d="M250 765 H950" stroke="#29271f" stroke-width="5"/>
+<text x="600" y="815" text-anchor="middle" font-family="Arial, sans-serif" font-size="22" letter-spacing="9" fill="#39362c">OPEN WORLD • EST. 2026</text>
+</svg>
