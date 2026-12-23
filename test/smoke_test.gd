@@ -63,6 +63,7 @@ func _run() -> void:
 	await _test_lake(main)
 	await _test_relief(main)
 	await _test_centre(main)
+	await _test_life(main)
 	print("FAILED: %d" % _failures if _failures else "ALL OK")
 	quit(1 if _failures else 0)
 
@@ -227,7 +228,21 @@ func _test_centre(main: Node) -> void:
 	main.controls._stick = Vector2.ZERO
 	await _frames(20)
 	var ground: float = main.city.relief(player.position.x, player.position.z)
-	_check(player.position.y > start + 3.0 and absf(player.position.y - ground) < 0.6, "the central street climbs the hill")
+	_check(player.position.y > start + 1.0 and absf(player.position.y - ground) < 0.6, "the central street climbs the hill")
+
+
+func _test_life(main: Node) -> void:
+	var life = main.get_node("Life")
+	main.player.position = Vector3(8.5, 0.2, 160)
+	await _frames(120)
+	var before: Array = life.cars.map(func(c): return c.node.position)
+	var walker: Vector3 = life.people[0].node.position
+	await _frames(60)
+	var moving := 0
+	for i in life.cars.size():
+		moving += 1 if life.cars[i].node.position.distance_to(before[i]) > 2.0 else 0
+	_check(moving >= life.cars.size() / 2, "traffic drives around the player")
+	_check(life.people[0].node.position != walker, "pedestrians walk")
 
 
 func _layout() -> void:

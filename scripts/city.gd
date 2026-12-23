@@ -67,7 +67,7 @@ var _parts := {}
 var _ground_faces := PackedVector3Array()
 # Bumps as (x, z, radius), with their heights.
 const BUMPS: Array[Vector3] = [Vector3(-24, -24, 150), Vector3(40, 56, 80), Vector3(-70, -110, 80)]
-const BUMP_HEIGHTS: Array[float] = [22.0, 10.0, 8.0]
+const BUMP_HEIGHTS: Array[float] = [8.0, 3.5, 3.0]
 # Flat outside this: spawn to the south, highway to the north, city hill to the west, overpass to the east.
 const RELIEF := Rect2(-128, -180, 232, 308)
 const CELL := 2.0
@@ -273,7 +273,11 @@ func _build_block(cell: Vector2i, center: Vector3) -> void:
 					_empty_lot(at)
 				else:
 					_lot(at, turn, cell.y <= 3)
+		_backyards(center)
 	elif downtown:
+		for x in [-20.0, 0.0, 20.0]:
+			_tree(center + Vector3(x, CURB, 0))
+			_prop("bench", center + Vector3(x, CURB, 2.0), 0.0, 4.7, true)
 		for x in [-11.5, 11.5]:
 			for z in [-11.5, 11.5]:
 				_tower(center + Vector3(x, CURB, z))
@@ -282,6 +286,22 @@ func _build_block(cell: Vector2i, center: Vector3) -> void:
 			for side in [-1.0, 1.0]:
 				_shop(center + Vector3(x, CURB, 14.0 * side), 0.0 if side > 0 else PI)
 		_build_billboard(center)
+
+
+## Greenery and clutter between the two rows of houses.
+func _backyards(center: Vector3) -> void:
+	for x in [-20.0, -12.0, -4.0, 4.0, 12.0, 20.0]:
+		var at := center + Vector3(x + _rng.randf_range(-2, 2), CURB, _rng.randf_range(-3, 3))
+		if absf(at.z - highway_z(at.x)) < 9.0:
+			continue
+		var pick := _rng.randf()
+		if pick < 0.55:
+			_plant(at)
+		elif pick < 0.8:
+			var file := "quaternius/Bush_1.glb"
+			_model(file, _lifted(at), _rng.randf_range(1.2, 2.0) / _load_model(file).box.size.y)
+		else:
+			_prop(["box_A", "box_B", "trash_A", "trash_B", "dumpster"][_rng.randi() % 5], at, _rng.randf_range(0, TAU), 4.5)
 
 
 ## A house with yard, fence and sometimes a parked car. Faces local +z.

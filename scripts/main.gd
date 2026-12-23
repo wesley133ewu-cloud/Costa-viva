@@ -6,6 +6,7 @@ const Save := preload("res://scripts/save_game.gd")
 const GameAudio := preload("res://scripts/game_audio.gd")
 const Gangs := preload("res://scripts/gangs.gd")
 const City := preload("res://scripts/city.gd")
+const Life := preload("res://scripts/life.gd")
 const Player := preload("res://scripts/player.gd")
 const CameraRig := preload("res://scripts/camera_rig.gd")
 const TouchControls := preload("res://scripts/touch_controls.gd")
@@ -64,6 +65,10 @@ func _ready() -> void:
 	gangs = Gangs.new()
 	gangs.player = player
 	add_child(gangs)
+	var life := Life.new()
+	life.name = "Life"
+	life.player = player
+	add_child(life)
 	player.punched.connect(gangs.punch)
 	player.knocked_out.connect(_respawn)
 
