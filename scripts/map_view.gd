@@ -5,6 +5,7 @@ const Settings := preload("res://scripts/game_settings.gd")
 const City := preload("res://scripts/city.gd")
 const Roads := preload("res://scripts/roads.gd")
 const Art := preload("res://scripts/theme.gd")
+const Countryside := preload("res://scripts/countryside.gd")
 
 var main: Node
 
@@ -16,7 +17,7 @@ func _ready() -> void:
 
 
 static func world() -> Rect2:
-	return Rect2(-City.EDGE - City.SIDE, -City.HILL_END, (City.EDGE + City.SIDE) * 2.0, City.HILL_END + City.EDGE + 140.0)
+	return Rect2(Countryside.WEST, -City.HILL_END, City.EDGE + City.SIDE - Countryside.WEST, City.HILL_END + City.EDGE + 140.0)
 
 
 ## Everything worth a marker, as {name, at, color}.
@@ -36,18 +37,27 @@ func places() -> Array:
 		{"name": "Píer", "at": Vector2(City.PIER_X, City.EDGE + 90), "color": Color("f2c21a")},
 		{"name": "Parque", "at": Vector2(-450, -100), "color": Color("3cb04a")},
 	]
+	for i in Countryside.FARMS.size():
+		var farm: Vector3 = Countryside.FARMS[i]
+		list.insert(list.size(), {"name": Countryside.FARM_NAMES[i], "at": Vector2(farm.x, farm.y), "color": Color("e8b23c")})
+	list.append({"name": "Cachoeira", "at": Vector2(Countryside.river_x(Countryside.CLIFF_Z) + 34.0, Countryside.CLIFF_Z - 18.0), "color": Color("7fd0e8")})
+	list.append({"name": "Lagoa Funda", "at": Countryside.LAKE, "color": Color("3a7fe0")})
 	for shop in main.city.shops:
-		list.append({"name": shop.name, "at": shop.at, "color": Color("f4e7cd")})
+		list.append({"name": shop.name, "at": shop.at, "color": Color("f4e7cd"), "shop": true})
 	return list
 
 
 func _zoom() -> float:
-	return minf(size.x / world().size.x, size.y / world().size.y) * 1.25
+	return minf(size.x / world().size.x, size.y / world().size.y) * 1.15
 
 
 ## Screen position of a world point, keeping the city centred.
 func to_map(at: Vector2) -> Vector2:
-	return size / 2.0 + (at - Vector2(0, -60)) * _zoom()
+	return size / 2.0 + (at - _middle()) * _zoom()
+
+
+func _middle() -> Vector2:
+	return Vector2(world().get_center().x, -60)
 
 
 func pick(point: Vector2) -> void:
@@ -57,7 +67,7 @@ func pick(point: Vector2) -> void:
 			main.gps.set_target(place.at, place.name)
 			queue_redraw()
 			return
-	main.gps.set_target((point - size / 2.0) / zoom + Vector2(0, -60), Settings.t("Destino"))
+	main.gps.set_target((point - size / 2.0) / zoom + _middle(), Settings.t("Destino"))
 	queue_redraw()
 
 
@@ -85,6 +95,21 @@ func _draw() -> void:
 				for point in Roads.curve(node, other):
 					street.append(to_map(point))
 				draw_polyline(street, Color("d8d0bc"), 3.0)
+	area.call(Rect2(Countryside.WEST, Countryside.NORTH, Countryside.EAST - Countryside.WEST, Countryside.SOUTH - Countryside.NORTH), Color("5a7a42"))
+	var river := PackedVector2Array()
+	for n in 50:
+		var z := lerpf(Countryside.NORTH, Countryside.SOUTH, n / 49.0)
+		river.append(to_map(Vector2(Countryside.river_x(z), z)))
+	draw_polyline(river, Color("4f9fc4"), 5.0)
+	var lake := PackedVector2Array()
+	for n in 24:
+		lake.append(to_map(Countryside.LAKE + Vector2.from_angle(n * TAU / 24.0) * Countryside.LAKE_SIZE))
+	draw_colored_polygon(lake, Color("4f9fc4"))
+	for road in Countryside.ROADS:
+		var track := PackedVector2Array()
+		for point in road:
+			track.append(to_map(point))
+		draw_polyline(track, Color("c8a46a"), 2.5)
 	var font := Art.body_font()
 	for i in range(0, Roads.SIZE, 3):
 		_name(font, to_map(Vector2(-City.EDGE - 90, Roads.node_position(Vector2i(0, i)).y)), Roads.STREETS[i], 12)
@@ -92,13 +117,12 @@ func _draw() -> void:
 	var route: PackedVector2Array = main.gps.route
 	for i in range(1, route.size()):
 		draw_line(to_map(route[i - 1]), to_map(route[i]), main.gps.COLOR, 5.0)
-	var important := 11 # Shops are only dots, so the labels stay readable.
 	var list := places()
 	for i in list.size():
 		var at := to_map(list[i].at)
 		draw_circle(at, 7, Art.INK)
 		draw_circle(at, 5, list[i].color)
-		if i < important:
+		if not list[i].has("shop"):
 			_name(font, at + Vector2(0, -12), list[i].name, 14)
 	if main.gps.active:
 		var goal := to_map(main.gps.target)

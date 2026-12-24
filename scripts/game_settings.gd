@@ -33,6 +33,7 @@ const ENGLISH := {
 	"Encontre uma maneira de sair do aeroporto.": "Find a way out of the airport.",
 	"Torre Coastline: voo 207, pista livre para pouso.": "Coastline Tower: flight 207, cleared to land.",
 	"Torre Coastline: siga para o portão 2. Bem-vindos.": "Coastline Tower: taxi to gate 2. Welcome.",
+	"Interior": "Countryside",
 	"ENTRAR": "ENTER", "ACELERAR": "GAS", "FREIO/RÉ": "BRAKE", "Entrar/sair do carro": "Enter/leave car",
 	"JOGAR": "PLAY", "CONFIGURAÇÕES": "SETTINGS", "Configurações": "Settings", "Pausa": "Paused",
 	"Continuar": "Resume", "MAPA": "MAP", "Mapa": "Map", "Créditos": "Credits", "Estatísticas": "Statistics",

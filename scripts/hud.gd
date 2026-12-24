@@ -3,6 +3,7 @@ extends Control
 
 const Settings := preload("res://scripts/game_settings.gd")
 const City := preload("res://scripts/city.gd")
+const Countryside := preload("res://scripts/countryside.gd")
 const Roads := preload("res://scripts/roads.gd")
 const Art := preload("res://scripts/theme.gd")
 
@@ -40,6 +41,8 @@ func _process(delta: float) -> void:
 	var street := Roads.street_name(player.position)
 	if turf.is_empty() and not street.is_empty():
 		district = "%s - %s" % [street, district]
+	if player.position.x < -City.EDGE - City.SIDE:
+		district = "Interior"
 	if district != _district:
 		_district = district
 		_district_time = 5.0
@@ -140,6 +143,18 @@ func _draw_radar(centre: Vector2) -> void:
 					var street := Roads.curve(node, other)
 					for i in range(1, street.size()):
 						_radar_line(centre, here, yaw, street[i - 1], street[i], Color("b9b6a8"), City.ROAD * SCALE * 0.55)
+	if here.x < -City.EDGE + reach:
+		var z := here.y - reach
+		while z < here.y + reach:
+			if z > Countryside.NORTH and z < Countryside.SOUTH:
+				_radar_line(centre, here, yaw, Vector2(Countryside.river_x(z), z), Vector2(Countryside.river_x(z + 12.0), z + 12.0), Color("4f9fc4"), 24.0 * SCALE)
+			z += 12.0
+		for road in Countryside.ROADS:
+			for i in range(1, road.size()):
+				# Short pieces, so a long stretch still shows when both ends are off the radar.
+				var steps := ceili(road[i - 1].distance_to(road[i]) / 20.0)
+				for n in steps:
+					_radar_line(centre, here, yaw, road[i - 1].lerp(road[i], float(n) / steps), road[i - 1].lerp(road[i], float(n + 1) / steps), Color("c8a46a"), 6.4 * SCALE)
 	var path: PackedVector2Array = main.gps.route
 	for i in range(1, path.size()):
 		_radar_line(centre, here, yaw, path[i - 1], path[i], main.gps.COLOR, 4.0)

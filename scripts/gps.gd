@@ -3,6 +3,7 @@ extends Node3D
 
 const City := preload("res://scripts/city.gd")
 const Roads := preload("res://scripts/roads.gd")
+const Countryside := preload("res://scripts/countryside.gd")
 
 const COLOR := Color("c65cf0")
 const ARRIVAL := 9.0
@@ -43,7 +44,7 @@ func set_target(at: Vector2, name_text: String) -> void:
 	target = at
 	label = name_text
 	var grid := City.unbend(at)
-	_marker.position = Vector3(at.x, City.relief(grid.x, grid.y) + 20.0, at.y)
+	_marker.position = Vector3(at.x, City.relief(grid.x, grid.y) + Countryside.height(at.x, at.y) + 20.0, at.y)
 	_marker.visible = true
 	update()
 
@@ -81,7 +82,7 @@ func _ribbon() -> ArrayMesh:
 			var q := a.lerp(b, float(n + 1) / steps)
 			for v in [p - side, q - side, q + side, p - side, q + side, p + side]:
 				var grid := City.unbend(v)
-				points.append(Vector3(v.x, City.relief(grid.x, grid.y) + 0.2, v.y))
+				points.append(Vector3(v.x, City.relief(grid.x, grid.y) + Countryside.height(v.x, v.y) + 0.2, v.y))
 			drawn += p.distance_to(q)
 		if drawn > 220.0:
 			break

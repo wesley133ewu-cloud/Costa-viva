@@ -97,6 +97,7 @@ const BUMP_HEIGHTS: Array[float] = [8.0, 3.5, 3.0]
 # Flat outside this: spawn to the south, highway to the north, city hill to the west, overpass to the east.
 const RELIEF := Rect2(-128, -180, 232, 308)
 const CELL := 2.0
+const Countryside := preload("res://scripts/countryside.gd")
 const WINDING := 7.0 # Meters a street can swing to each side.
 
 
@@ -137,6 +138,10 @@ func build(progress: Callable) -> void:
 		_build_city_hill.bind(0), _build_city_hill.bind(1), _build_stadium, _build_skyline, _build_beach,
 		_build_hills, _build_west_park, _build_airport, _build_harbor, _build_pier, _build_mountains,
 		_build_bounds, _build_ground_collider]
+	var countryside := Countryside.new()
+	countryside.city = self
+	add_child(countryside)
+	await countryside.build(progress)
 	for n in steps.size():
 		steps[n].call()
 		await _breathe(progress, 0.75 + 0.25 * (n + 1) / steps.size())
@@ -1208,7 +1213,7 @@ func _build_west_park() -> void:
 	_end_chunk()
 	for i in 520:
 		var at := Vector3(_rng.randf_range(-EDGE - SIDE + 6, -EDGE - 20), 0, _rng.randf_range(-EDGE + 6, EDGE - 6))
-		if absf(at.x - lake.x) < 68.0 and absf(at.z - lake.z) < 52.0:
+		if absf(at.z + 40.0) < 8.0 or (absf(at.x - lake.x) < 68.0 and absf(at.z - lake.z) < 52.0):
 			continue
 		_begin_chunk(at)
 		if i % 3 == 0:
@@ -1402,7 +1407,7 @@ func _build_mountains() -> void:
 	for i in 9:
 		peaks.append(Vector3(-800.0 + i * 190.0 + _rng.randf_range(-50, 50), _rng.randf_range(70, 150), -HILL_END - 150.0))
 	for i in 5:
-		peaks.append(Vector3(-EDGE - SIDE - 150.0, _rng.randf_range(60, 130), -500.0 + i * 220.0))
+		peaks.append(Vector3(Countryside.WEST - 170.0, _rng.randf_range(60, 130), -500.0 + i * 220.0))
 	for peak: Vector3 in peaks:
 		var radius := peak.y * 1.6
 		var rings: Array = [[], [], []]
@@ -1421,7 +1426,12 @@ func _build_mountains() -> void:
 				var above_n: Vector3 = top if level == 2 else rings[level + 1][n]
 				var tint := Color(0.7, 0.78, 0.55) if level == 0 else Color.WHITE.darkened(_rng.randf_range(0.05, 0.4))
 				_quad("rock", [rings[level][m], above_m, above_n, rings[level][n]], Rect2(0, 0, radius / 60.0, 2), tint)
-	_floor("grass", Vector3(-400, -0.3, -700), Vector2(2400, 2400), Color(0.55, 0.58, 0.45))
+	# Backdrop ground around the countryside, which has its own terrain (and dips below this).
+	for rect in [Rect2(Countryside.EAST, -1900, 800.0 - Countryside.EAST, 2400),
+			Rect2(-1700, -1900, Countryside.EAST + 1700, 1900 + Countryside.NORTH),
+			Rect2(-1700, Countryside.NORTH, Countryside.WEST + 1700, 500 - Countryside.NORTH)]:
+		var middle: Vector2 = rect.get_center()
+		_floor("grass", Vector3(middle.x, -0.3, middle.y), rect.size, Color(0.55, 0.58, 0.45))
 	var mast := Vector3(-120, _ground(-120, -HILL_END + 60), -HILL_END + 60)
 	for n in 8:
 		var colour := Color("c8402c") if n % 2 == 0 else Color("e8e4dc")
@@ -1444,11 +1454,15 @@ func _sea(at: Vector3, size: Vector2, shore: float) -> void:
 
 func _build_bounds() -> void:
 	var south := EDGE + 140.0
-	var width := (EDGE + SIDE) * 2.0
-	for x in [-width / 2.0 - 0.5, width / 2.0 + 0.5]:
-		_collide_world(Vector3(x, 70, (south - HILL_END) / 2.0), Vector3(1, 140, HILL_END + south))
-	_collide_world(Vector3(0, 70, -HILL_END - 0.5), Vector3(width, 140, 1))
-	_collide_world(Vector3(0, 10, south), Vector3(width, 20, 1))
+	var west: float = Countryside.WEST
+	var east := EDGE + SIDE
+	var deep := HILL_END + south
+	for x in [west - 0.5, east + 0.5]:
+		_collide_world(Vector3(x, 70, (south - HILL_END) / 2.0), Vector3(1, 140, deep))
+	_collide_world(Vector3((west + east) / 2.0, 70, -HILL_END - 0.5), Vector3(east - west, 140, 1))
+	_collide_world(Vector3((west + east) / 2.0, 10, south), Vector3(east - west, 40, 1))
+	# Nothing lies north of the park.
+	_collide_world(Vector3((Countryside.EAST - HALF) / 2.0, 70, -EDGE - 0.5), Vector3(-HALF - Countryside.EAST, 140, 1))
 	# The hills stop at the city's width; keep the player from stepping off their sides.
 	for x in [-HALF - 1.0, HALF + HILL_STEP + 1.0]:
 		_collide_world(Vector3(x, 70, -(HILL_END + EDGE) / 2.0), Vector3(1, 140, HILL_END - EDGE))

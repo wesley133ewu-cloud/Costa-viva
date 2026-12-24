@@ -15,6 +15,7 @@ const Intro := preload("res://scripts/intro.gd")
 const Drive := preload("res://scripts/drive.gd")
 const Roads := preload("res://scripts/roads.gd")
 const City := preload("res://scripts/city.gd")
+const Countryside := preload("res://scripts/countryside.gd")
 const Arrival := preload("res://scripts/arrival.gd")
 
 
@@ -80,6 +81,8 @@ func _run() -> void:
 	await _test_intro(main)
 	await _test_city_services(main)
 	_test_winding()
+	await _test_countryside(main)
+	await _test_rural_drive(main)
 	await _test_arrival(main)
 	var Hud := load("res://scripts/hud.gd")
 	_check(Hud.clock(PI / 2.0) == "12:00" and Hud.clock(0.0) == "06:00", "HUD clock follows the sun")
@@ -407,6 +410,61 @@ func _test_arrival(main: Node) -> void:
 	await _frames(5)
 	_check(main.hud.objective == "", "leaving the airport meets the goal")
 	Arrival.enabled = false
+
+
+func _test_countryside(main: Node) -> void:
+	var c := Countryside
+	_check(c.height(c.river_x(150.0), 150.0) < c.water_level(150.0) and c.height(c.LAKE.x, c.LAKE.y) < -3.0, "river and lake have beds")
+	_check(c.water_level(-260.0) - c.water_level(-200.0) > 20.0, "the river drops over the falls")
+	_check(c.height(-600.0, 0.0) == 0.0 and absf(c.height(c.EAST - 0.1, 100.0)) < 0.2, "the countryside meets the park flush")
+	main.menu.new_game(1)
+	var player = main.player
+	for spot in [Vector2(-850, 70), Vector2(-800, -340), Vector2(c.river_x(186.0), 186), Vector2(-1180, -40)]:
+		player.position = Vector3(spot.x, c.height(spot.x, spot.y) + 6.0, spot.y)
+		if absf(spot.y - 186.0) < 1.0:
+			player.position.y = 4.0
+		player.velocity = Vector3.ZERO
+		await _frames(120)
+		var ground: float = maxf(c.height(spot.x, spot.y), 0.25 if spot.y == 186.0 else -10.0)
+		_check(player.is_on_floor() and absf(player.position.y - ground) < 3.5, "player stands in the country at %s" % spot)
+	var path := Roads.route(Vector2(8, 160), Vector2(-1190, -30))
+	_check(path.has(c.ROADS[0][0]) and Roads.length(path) > 1100.0, "the route leaves town by the dirt road")
+	# Walk the dirt road from the city into the country.
+	player.position = Vector3(-640, 1, -40)
+	main.camera_rig.yaw = PI / 2.0
+	main.controls._stick = Vector2(0, -1)
+	await _frames(1800)
+	main.controls._stick = Vector2.ZERO
+	_check(player.position.x < -700.0 and player.position.y > -0.5, "the road into the country is open")
+
+
+## Drives a car along each dirt road, over both bridges and up the ramp.
+func _test_rural_drive(main: Node) -> void:
+	var c := Countryside
+	for index in c.ROADS.size():
+		main.drive.reset()
+		main.player.position = (main.city.parked[0].at as Transform3D).origin + Vector3(0, 0.3, 0)
+		main.controls._use = true
+		await _frames(5)
+		var car: CharacterBody3D = main.drive.car
+		var road: Array = c.ROADS[index]
+		car.position = c.on_ground(road[0].x, road[0].y, 0.3)
+		main.drive.speed = 0.0
+		main.controls._holds = {0: "gas"}
+		var next := 1
+		var frames := 0
+		while next < road.size() and frames < 12000:
+			var to: Vector2 = road[next] - Vector2(car.position.x, car.position.z)
+			if to.length() < 6.0:
+				next += 1
+				continue
+			car.rotation.y = atan2(to.x, to.y)
+			main.drive.speed = minf(main.drive.speed, 9.0)
+			await physics_frame
+			frames += 1
+		main.controls._holds = {}
+		_check(next == road.size() and car.position.y > -0.5, "a car drives dirt road %d (stopped at %s, point %d)" % [index, car.position, next])
+	main.drive.reset()
 
 
 func _layout() -> void:

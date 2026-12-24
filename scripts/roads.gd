@@ -2,6 +2,7 @@ extends RefCounted
 ## The street network: intersections of the grid, open streets between them, routes and traffic lights.
 
 const City := preload("res://scripts/city.gd")
+const Countryside := preload("res://scripts/countryside.gd")
 
 const SIZE := City.BLOCKS + 1
 const CYCLE := 20.0
@@ -102,6 +103,15 @@ static func snap(at: Vector2) -> Dictionary:
 
 ## Shortest way by the streets, from `from` to `to` (flat x, z).
 static func route(from: Vector2, to: Vector2) -> PackedVector2Array:
+	# Out of town, join the dirt roads at their gate on the western avenue.
+	var out_from := from.x < -City.EDGE
+	var out_to := to.x < -City.EDGE
+	if out_from or out_to:
+		var gate: Vector2 = Countryside.ROADS[0][0]
+		var path := rural_route(from, to if out_to else gate) if out_from else route(from, gate)
+		if out_from != out_to:
+			path.append_array(route(gate, to) if out_from else rural_route(gate, to))
+		return path
 	var start := snap(from)
 	var end := snap(to)
 	var path := PackedVector2Array([from])
@@ -122,6 +132,25 @@ static func route(from: Vector2, to: Vector2) -> PackedVector2Array:
 		path.append_array(best)
 	else:
 		path.append_array(PackedVector2Array([start.point, end.point]))
+	path.append(to)
+	return path
+
+
+## Shortest way along the dirt roads, from the nearest road point to the nearest one.
+static func rural_route(from: Vector2, to: Vector2) -> PackedVector2Array:
+	var graph := AStar2D.new()
+	var ids := {}
+	for road in Countryside.ROADS:
+		var before := -1
+		for point: Vector2 in road:
+			if not ids.has(point):
+				ids[point] = ids.size()
+				graph.add_point(ids[point], point)
+			if before >= 0:
+				graph.connect_points(before, ids[point])
+			before = ids[point]
+	var path := PackedVector2Array([from])
+	path.append_array(graph.get_point_path(graph.get_closest_point(from), graph.get_closest_point(to)))
 	path.append(to)
 	return path
 
