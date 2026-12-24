@@ -17,6 +17,8 @@ const Roads := preload("res://scripts/roads.gd")
 const City := preload("res://scripts/city.gd")
 const Countryside := preload("res://scripts/countryside.gd")
 const Arrival := preload("res://scripts/arrival.gd")
+const Economy := preload("res://scripts/economy.gd")
+const Water := preload("res://scripts/water.gd")
 
 
 func _run() -> void:
@@ -84,6 +86,9 @@ func _run() -> void:
 	await _test_countryside(main)
 	await _test_rural_drive(main)
 	await _test_arrival(main)
+	_test_economy(main)
+	await _test_water(main)
+	await _test_campaign(main)
 	var Hud := load("res://scripts/hud.gd")
 	_check(Hud.clock(PI / 2.0) == "12:00" and Hud.clock(0.0) == "06:00", "HUD clock follows the sun")
 	print("FAILED: %d" % _failures if _failures else "ALL OK")
@@ -278,7 +283,9 @@ func _test_life(main: Node) -> void:
 	for i in life.cars.size():
 		moving += 1 if life.cars[i].node.position.distance_to(before[i]) > 2.0 else 0
 	_check(moving >= life.cars.size() / 2, "traffic drives around the player")
-	_check(life.people[0].node.position != walker, "pedestrians walk")
+	_check(life.people.any(func(p): return p.node.position != walker), "pedestrians walk")
+	life.scare(life.people[0].node.position)
+	_check(life.people[0].panic > 0.0, "pedestrians run from trouble")
 
 
 func _test_drive(main: Node) -> void:
@@ -301,6 +308,8 @@ func _test_drive(main: Node) -> void:
 	await _frames(90)
 	_check(from.z - main.drive.car.position.z > 4.0 and main.player.position == main.drive.car.position,
 		"the car drives forward with the player")
+	var wheels: Array = main.drive.car.get_child(0).get_meta("wheels")
+	_check(absf(wheels[0].rotation.x) > 0.01, "the wheels roll")
 	var heading: float = main.drive.car.rotation.y
 	main.controls._holds = {0: "gas", 1: "right"}
 	await _frames(20)
@@ -360,6 +369,7 @@ func _test_city_services(main: Node) -> void:
 	main.controls._use = true
 	await _frames(20)
 	_check(main.drive.car != null and City.in_garage(main.drive.car.position), "a car fits in the garage")
+	main.menu.data.money = 2000.0
 	main.tuning.open_shop()
 	main.tuning.change("paint")
 	main.tuning.change("spoiler")
@@ -399,16 +409,19 @@ func _test_arrival(main: Node) -> void:
 	_check(main.airport.plane.position.y < 2.0, "the plane touches down")
 	main.arrival.time = Arrival.END
 	await _frames(5)
-	_check(main.menu.is_playing and main.menu.visible and main.camera_rig.camera.current, "the player takes over after it")
 	_check(main.player.position.distance_to(City.TERMINAL) < 30.0, "the game starts inside the terminal")
-	_check(main.hud.objective != "" and Save.read(1).story == 1.0, "the first goal is set and saved")
+	_check(main.missions.scene != null and Save.read(1).mission == "", "the first mission opens with a scene")
+	main.missions.scene.finish()
+	await _frames(3)
+	_check(main.menu.visible and main.camera_rig.camera.current, "the player takes over after it")
+	_check(main.menu.is_playing and main.missions.objective() != "" and Save.read(1).mission == "m1", "the first mission starts and is saved")
 	main.controls._stick = Vector2(0, -1)
 	await _frames(1100)
 	main.controls._stick = Vector2.ZERO
 	_check(main.player.position.x < City.TERMINAL.x - 31.0, "the player can walk out of the terminal")
 	main.player.position = Vector3(City.EDGE - 10, 0.3, City.TERMINAL.z)
 	await _frames(5)
-	_check(main.hud.objective == "", "leaving the airport meets the goal")
+	_check(main.missions.step == 1 and Save.read(1).step == 1.0, "leaving the airport meets the goal")
 	Arrival.enabled = false
 
 
@@ -465,6 +478,161 @@ func _test_rural_drive(main: Node) -> void:
 		main.controls._holds = {}
 		_check(next == road.size() and car.position.y > -0.5, "a car drives dirt road %d (stopped at %s, point %d)" % [index, car.position, next])
 	main.drive.reset()
+
+
+func _test_economy(main: Node) -> void:
+	var wallet := {"money": 100.0}
+	_check(not Economy.spend(wallet, 101) and not Economy.spend(wallet, -5) and wallet.money == 100.0, "no overdraft or negative payment")
+	Economy.earn(wallet, -50)
+	_check(Economy.spend(wallet, 100) and wallet.money == 0.0, "the exact balance can be spent")
+	# A save from before money and missions, then one with nonsense in the new fields.
+	var old := Save.new_data()
+	for key in ["money", "done", "mission", "step", "owned", "home", "jobs"]:
+		old.erase(key)
+	Save.write(2, old)
+	_check(Save.read(2).money == 0.0 and Save.read(2).done == [], "old saves still load")
+	old.merge({"money": -900.0, "done": "x", "mission": 4, "step": "a", "owned": [1, "mare"], "jobs": [2]}, true)
+	Save.write(2, old)
+	var read := Save.read(2)
+	_check(read.money == 0.0 and read.done == [] and read.mission == "" and read.owned == ["mare"] and read.jobs == {}, "bad fields are cleaned")
+
+
+func _test_water(main: Node) -> void:
+	main.menu.new_game(2)
+	await _frames(5)
+	var player = main.player
+	for spot in [Countryside.LAKE, Vector2(0, City.EDGE + 90.0), Vector2(Countryside.river_x(100.0), 100)]:
+		var level := Water.surface(spot.x, spot.y)
+		player.position = Vector3(spot.x, level + 1.0, spot.y)
+		player.velocity = Vector3.ZERO
+		await _frames(150)
+		_check(player.swimming and absf(player.position.y - (level - 1.2)) < 0.3, "the player floats at %s (y %.2f)" % [spot, player.position.y])
+	_check(player.model_animation_player.current_animation == "Swim_Idle", "treading water is animated")
+	var line := Water.surface(player.position.x, player.position.z)
+	var skeleton: Skeleton3D = player.model.find_children("*", "Skeleton3D", true, false)[0]
+	var head: Vector3 = skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("Head")).origin
+	_check(head.y > line + 0.2, "the head stays above the water (%.2f over %.2f)" % [head.y, line])
+	# Swim north to the beach and walk out.
+	player.position = Vector3(0, -1.2, City.EDGE + 70.0)
+	main.camera_rig.yaw = 0.0
+	main.controls._stick = Vector2(0, -1)
+	await _frames(1100)
+	main.controls._stick = Vector2.ZERO
+	_check(not player.swimming and player.position.z < City.EDGE + 40.0 and player.position.y > -0.3, "one can walk out of the sea (%s)" % player.position)
+	# A car driven into the lake drowns and the driver gets out.
+	main.drive.restore({"model": City.CARS[0], "tune": {}, "x": Countryside.LAKE.x, "y": -0.5, "z": Countryside.LAKE.y, "yaw": 0.0})
+	main.drive.enter({"own": main.drive._cars[-1]})
+	await _frames(120)
+	_check(main.drive.car == null and player.swimming, "a car in deep water is left behind")
+	main.drive.reset()
+
+
+func _interact(main: Node) -> void:
+	await _frames(30)
+	main.controls._action = true
+	await _frames(3)
+	if main.missions.scene != null:
+		var playing: Node = main.missions.scene
+		main.controls._action = true
+		await _frames(3)
+		_check(main.missions.scene == playing, "the action button does nothing during a scene")
+		main.missions.scene.finish()
+		await _frames(3)
+
+
+## Plays the five missions and a side job from start to finish, teleporting between objectives.
+func _test_campaign(main: Node) -> void:
+	main.menu.new_game(2)
+	await _frames(10)
+	var missions = main.missions
+	var player = main.player
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.35
+	shape.height = 1.6
+	for id in missions.PEOPLE:
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = shape
+		query.transform = Transform3D(Basis(), missions.npcs[id].position + Vector3(0, 1.0, 0))
+		query.collision_mask = 1
+		var free: bool = player.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+		_check(free and absf(missions.npcs[id].position.y) < 6.0, "%s stands in the open at %s" % [id, missions.npcs[id].position])
+	var total := 0
+	for script in missions.CAMPAIGN:
+		var mission: Dictionary = script.MISSION
+		var start: Vector2 = missions.spot(mission.start)
+		main.drive.reset()
+		player.position = missions.ground(start) + Vector3(0.8, 0.2, 0.8)
+		await _interact(main)
+		_check(missions.current == mission, "%s starts at its marker" % mission.id)
+		var guard := 0
+		while missions.current == mission and guard < 20:
+			guard += 1
+			var now: Dictionary = missions.task()
+			match now.do:
+				"leave_airport":
+					player.position = Vector3(City.EDGE - 10, 0.3, City.TERMINAL.z)
+				"car":
+					main.drive.restore({"model": City.CARS[0], "tune": {}, "x": player.position.x, "y": player.position.y, "z": player.position.z + 2.0, "yaw": 0.0})
+					main.drive.enter({"own": main.drive._cars[-1]})
+				"go":
+					var goal: Vector3 = missions.ground(missions.spot(now.at))
+					if now.get("car", false):
+						if main.drive.car == null:
+							main.drive.restore({"model": City.CARS[0], "tune": {}, "x": goal.x, "y": goal.y + 0.2, "z": goal.z, "yaw": 0.0})
+							main.drive.enter({"own": main.drive._cars[-1]})
+						main.drive.car.position = goal + Vector3(0, 0.2, 0)
+						player.position = main.drive.car.position
+					else:
+						player.position = goal + Vector3(0, 0.3, 0)
+				"talk", "use":
+					if main.drive.car:
+						main.drive.leave()
+					var at: Vector2 = missions.spot(now.get("npc", now.get("at")))
+					player.position = missions.ground(at) + Vector3(1.0, 0.2, 1.0)
+					await _interact(main)
+					continue
+				"tune":
+					if main.drive.car == null:
+						main.drive.restore({"model": City.CARS[0], "tune": {}, "x": City.GARAGE_CENTER.x, "y": 0.3, "z": City.GARAGE_CENTER.z, "yaw": 0.0})
+						main.drive.enter({"own": main.drive._cars[-1]})
+					var money := int(main.menu.data.money)
+					main.tuning.open_shop()
+					main.tuning.change("tint")
+					main.tuning.cancel()
+					_check(main.menu.data.money == money and main.drive.car.get_meta("tune").is_empty() and missions.task().do == "tune", "leaving without paying keeps the old parts")
+					main.tuning.open_shop()
+					main.tuning.change("tint")
+					main.tuning.close()
+					_check(int(main.menu.data.money) == money - 60, "the garage charges for the part")
+					total -= 60
+			await _frames(5)
+		total += mission.reward
+		_check(mission.id in main.menu.data.done and int(main.menu.data.money) == total, "%s pays once (R$ %d)" % [mission.id, int(main.menu.data.money)])
+	# A timed job fails when the clock runs out, and pays nothing.
+	main.drive.reset()
+	missions.start("entrega", false)
+	main.drive.restore({"model": City.CARS[0], "tune": {}, "x": player.position.x, "y": player.position.y, "z": player.position.z, "yaw": 0.0})
+	main.drive.enter({"own": main.drive._cars[-1]})
+	await _frames(5)
+	_check(missions.step == 1 and missions.left > 80.0, "the job is timed")
+	missions.left = 0.05
+	await _frames(10)
+	_check(missions.current.is_empty() and int(main.menu.data.money) == total, "running out of time fails the job")
+	main.menu.load_slot(2)
+	await _frames(5)
+	_check(main.menu.data.done.size() == 5 and int(main.menu.data.money) == total, "progress and money are kept")
+	# Buying a house and resting in it.
+	var homes = main.properties
+	main.menu.data.money = 1600.0
+	main.drive.reset()
+	player.position = homes.gates.mare + Vector3(0, 0.3, 0)
+	await _interact(main)
+	_check(not homes.owned("mare"), "the first press only asks")
+	await _interact(main)
+	_check(homes.owned("mare") and int(main.menu.data.money) == 100, "the second press buys the house")
+	player.health = 30.0
+	await _interact(main)
+	_check(player.health == 100.0 and homes.spawn_point().distance_to(homes.gates.mare) < 1.0, "resting heals and sets the home")
 
 
 func _layout() -> void:

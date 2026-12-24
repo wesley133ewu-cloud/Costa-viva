@@ -6,11 +6,17 @@ const CarModel := preload("res://scripts/car_model.gd")
 const Art := preload("res://scripts/theme.gd")
 const City := preload("res://scripts/city.gd")
 const Hero := preload("res://scripts/hero_model.gd")
+const Economy := preload("res://scripts/economy.gd")
+# Per option; engine and handling multiply by the level.
+const PRICES := {"paint": 100, "rims": 80, "wheels": 150, "height": 120, "neon": 200, "tint": 60,
+	"bumper": 150, "spoiler": 180, "engine": 300, "handling": 200}
 
 var main: Node
 var open := false
 var _panel := VBoxContainer.new()
 var _buttons: Array[Button] = []
+var before := {} # The paid-for parts when the garage was opened.
+var _pay: Button
 
 
 func _ready() -> void:
@@ -36,7 +42,8 @@ func _ready() -> void:
 	_panel.add_child(title)
 	for option in CarModel.OPTIONS:
 		_buttons.append(_button("", change.bind(option[0])))
-	_button("SAIR DA OFICINA", close)
+	_pay = _button("SAIR DA OFICINA", close)
+	_button("DESCARTAR E SAIR", cancel)
 	visible = false
 	_add_mechanics()
 	# The roof shades the workshop; two lamps without shadows light it.
@@ -80,7 +87,18 @@ func _refresh() -> void:
 	var tune: Dictionary = main.drive.car.get_meta("tune")
 	for i in CarModel.OPTIONS.size():
 		var option: Array = CarModel.OPTIONS[i]
-		_buttons[i].text = "%s: %s" % [Settings.t(option[1]), Settings.t(option[2][CarModel.value(tune, option[0])])]
+		var price := price_of(option[0], CarModel.value(tune, option[0]))
+		_buttons[i].text = "%s: %s%s" % [Settings.t(option[1]), Settings.t(option[2][CarModel.value(tune, option[0])]),
+			"  (R$ %d)" % price if price > 0 and CarModel.value(tune, option[0]) != CarModel.value(before, option[0]) else ""]
+	var total := cost()
+	var short := total > int(main.menu.data.money)
+	_pay.disabled = short
+	if short:
+		_pay.text = "%s (R$ %d)" % [Settings.t("SALDO INSUFICIENTE"), total]
+	elif total > 0:
+		_pay.text = "%s (R$ %d)" % [Settings.t("PAGAR E SAIR"), total]
+	else:
+		_pay.text = Settings.t("SAIR DA OFICINA")
 
 
 func open_shop() -> void:
@@ -94,8 +112,26 @@ func open_shop() -> void:
 	main.hud.visible = false
 	main.menu.show_buttons(false)
 	main.camera_rig.showcase = true
+	before = main.drive.car.get_meta("tune").duplicate()
 	_refresh()
 	_buttons[0].grab_focus()
+
+
+static func price_of(key: String, level: int) -> int:
+	if level == 0:
+		return 0
+	return PRICES[key] * (level if key in ["engine", "handling"] else 1)
+
+
+## What the parts changed since the garage was opened cost together.
+func cost() -> int:
+	var tune: Dictionary = main.drive.car.get_meta("tune")
+	var total := 0
+	for option in CarModel.OPTIONS:
+		var level := CarModel.value(tune, option[0])
+		if level != CarModel.value(before, option[0]):
+			total += price_of(option[0], level)
+	return total
 
 
 func change(key: String) -> void:
@@ -107,9 +143,32 @@ func change(key: String) -> void:
 	_refresh()
 
 
+## Pays for the changes and leaves. Does nothing when the money is short.
 func close() -> void:
 	if not open:
 		return
+	var total := cost()
+	if not Economy.spend(main.menu.data, total):
+		return
+	_leave()
+	if total > 0:
+		main.missions.tuned()
+	main.menu.save()
+
+
+## Leaves with the car as it was.
+func cancel() -> void:
+	if not open:
+		return
+	var tune: Dictionary = main.drive.car.get_meta("tune")
+	tune.clear()
+	tune.merge(before)
+	CarModel.apply(main.drive.car.get_child(0), tune)
+	_leave()
+	main.menu.save()
+
+
+func _leave() -> void:
 	open = false
 	visible = false
 	main.camera_rig.showcase = false
@@ -117,10 +176,9 @@ func close() -> void:
 	main.controls.set_active(true)
 	main.hud.visible = true
 	main.menu.show_buttons(true)
-	main.menu.save()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if open and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause")):
 		get_viewport().set_input_as_handled()
-		close()
+		cancel()

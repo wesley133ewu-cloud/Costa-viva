@@ -21,6 +21,7 @@ var people: Array[Dictionary] = []
 var cars: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
 var time := 0.0
+var night := false
 var _lamps: Array[StandardMaterial3D] = []
 
 
@@ -45,7 +46,8 @@ func _ready() -> void:
 					mesh.set_surface_override_material(surface, copy)
 		add_child(model)
 		people.append({"node": model, "way": Vector3.FORWARD, "speed": _rng.randf_range(1.1, 1.7),
-			"animation": model.find_children("*", "AnimationPlayer", true, false)[0], "clip": built.clips.walk})
+			"animation": model.find_children("*", "AnimationPlayer", true, false)[0], "clip": built.clips.walk,
+			"run": built.clips.get("run", built.clips.walk), "idle": built.clips.idle, "panic": 0.0})
 	template.free()
 	for i in CARS:
 		var body := AnimatableBody3D.new()
@@ -60,13 +62,50 @@ func _ready() -> void:
 		collider.shape = shape
 		collider.position.y = 0.8
 		body.add_child(collider)
+		var lights := _car_lights()
+		body.add_child(lights)
 		add_child(body)
-		cars.append({"node": body, "name": car_name, "way": Vector3.FORWARD, "speed": _rng.randf_range(6.0, 9.0)})
+		cars.append({"lights": lights, "node": body, "name": car_name, "way": Vector3.FORWARD, "speed": _rng.randf_range(6.0, 9.0)})
 	for person in people:
 		_place(person, SIDEWALK, false, 8.0)
 	for car in cars:
 		_place_car(car, 15.0)
 	_build_lights()
+
+
+static func _on_road(at: Vector3) -> bool:
+	var middle_x := absf(fposmod(at.x + City.HALF + City.PITCH / 2.0, City.PITCH) - City.PITCH / 2.0)
+	var middle_z := absf(fposmod(at.z + City.HALF + City.PITCH / 2.0, City.PITCH) - City.PITCH / 2.0)
+	return minf(middle_x, middle_z) < City.ROAD / 2.0
+
+
+## Anyone close runs away from a punch or a speeding car.
+func scare(origin: Vector3, radius := 14.0) -> void:
+	for person in people:
+		var node: Node3D = person.node
+		if node.position.distance_to(origin) < radius:
+			if person.way.dot(node.position - origin) < 0.0:
+				person.way = -person.way
+			person.panic = 4.0
+
+
+## Two headlamps and two tail lamps, drawn only at night.
+func _car_lights() -> Node3D:
+	var root := Node3D.new()
+	for end in [[2.2, Color(1.0, 0.95, 0.75)], [-2.2, Color(1.0, 0.15, 0.1)]]:
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.albedo_color = end[1]
+		var box := BoxMesh.new()
+		box.size = Vector3(0.28, 0.14, 0.06)
+		box.material = material
+		for x in [-0.62, 0.62]:
+			var lamp := MeshInstance3D.new()
+			lamp.mesh = box
+			lamp.position = Vector3(x, 0.68, end[0])
+			lamp.visibility_range_end = 100.0
+			root.add_child(lamp)
+	return root
 
 
 ## True when `at`, on a street, is inside the grid and clear of hills, stadium and overpass.
@@ -110,26 +149,34 @@ func _physics_process(delta: float) -> void:
 	for i in PEOPLE:
 		var person := people[i]
 		var node: Node3D = person.node
-		var next: Vector3 = person.flat + person.way * person.speed * delta
+		person.panic = maxf(person.panic - delta, 0.0)
+		var scared: bool = person.panic > 0.0
+		var next: Vector3 = person.flat + person.way * person.speed * (2.8 if scared else 1.0) * delta
 		if next.distance_to(player.position) > KEEP or not open_street(next, person.way):
 			_place(person, SIDEWALK, false, 35.0)
 			continue
-		var middle_x := absf(fposmod(next.x + City.HALF + City.PITCH / 2.0, City.PITCH) - City.PITCH / 2.0)
-		var middle_z := absf(fposmod(next.z + City.HALF + City.PITCH / 2.0, City.PITCH) - City.PITCH / 2.0)
-		var on_road := minf(middle_x, middle_z) < City.ROAD / 2.0
+		var on_road := _on_road(next)
+		# Wait on the curb while the crossing street has the right of way.
+		if on_road and not scared and not _on_road(person.flat) and Roads.light(time, 1 if absf(person.way.z) > 0.5 else 0) != "red":
+			if person.animation.current_animation != person.idle:
+				person.animation.play(person.idle, 0.2)
+			continue
 		next.y = 0.0 if on_road else City.CURB
 		person.flat = next
 		node.position = City._lifted(next)
 		node.rotation.y = City.turned(next, atan2(person.way.x, person.way.z))
 		var animation: AnimationPlayer = person.animation
 		animation.active = next.distance_to(player.position) < 60.0
-		if animation.current_animation != person.clip:
-			animation.play(person.clip)
+		var clip: String = person.run if scared else person.clip
+		if animation.current_animation != clip:
+			animation.play(clip, 0.2)
 	time += delta
 	for axis in 2:
 		var state := Roads.light(time, axis)
 		_lamps[axis].albedo_color = Color("2ee060") if state == "green" else (Color("f2c21a") if state == "yellow" else Color("e0352b"))
+	var dark: bool = _lamps.size() > 0 and night
 	for i in cars.size():
+		cars[i].lights.visible = dark
 		_drive_car(i, delta)
 
 

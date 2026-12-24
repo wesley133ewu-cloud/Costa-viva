@@ -1072,16 +1072,11 @@ func _build_beach() -> void:
 	_begin_chunk(Vector3.ZERO, false)
 	var full := (EDGE + SIDE) * 2.0
 	_box("sidewalk", Vector3(0, CURB / 2, shore + 4), Vector3(full, CURB, 8), Color.WHITE, true)
-	_floor("sand", Vector3(0, 0.0, shore + 26), Vector2(full, 36))
-	_collide_world(Vector3(0, -0.5, shore + 30), Vector3(full, 1, 60))
+	_floor("sand", Vector3(0, 0.0, shore + 24), Vector2(full, 32))
+	_collide_world(Vector3(0, -0.5, shore + 20), Vector3(full, 1, 40))
+	_seabed(shore, full)
 	_end_chunk()
 	_sea(Vector3(0, -0.02, shore + 244.0), Vector2(HALF * 2 + 700, 400), shore + 44.0)
-	var gap_left := PIER_X - 7.0
-	var gap_right := PIER_X + 7.0
-	var west := -EDGE - SIDE
-	var east := EDGE + SIDE
-	for span in [Vector2(west, gap_left), Vector2(gap_right, east)]:
-		_collide_world(Vector3((span.x + span.y) / 2.0, 2, shore + 44.5), Vector3(span.y - span.x, 4, 1))
 	for x in range(-int(HALF) + 16, int(HALF), 32):
 		_begin_chunk(Vector3(x, 0, shore + 20))
 		_palm(Vector3(x, CURB, shore + 6))
@@ -1091,6 +1086,20 @@ func _build_beach() -> void:
 		_box("paint", at + Vector3(0, 2.15, 0), Vector3(2.4, 0.12, 2.4), cloth)
 		_floor("paint", at + Vector3(1.6, 0.03, 0), Vector2(0.9, 1.9), cloth.lightened(0.3))
 		_end_chunk()
+
+
+## The bottom slopes from the sand to swimming depth; a line of buoys marks how far one may go.
+func _seabed(shore: float, width: float) -> void:
+	var half := width / 2.0
+	for band in [[shore + 40.0, 0.0, shore + 60.0, -3.0], [shore + 60.0, -3.0, shore + 142.0, -3.0]]:
+		var a := Vector3(-half, band[1], band[0])
+		var b := Vector3(half, band[1], band[0])
+		var c := Vector3(half, band[3], band[2])
+		var d := Vector3(-half, band[3], band[2])
+		_quad("sand", [d, a, b, c], Rect2(0, 0, width / 6.0, 3), Color(0.55, 0.6, 0.55))
+		_ground_faces.append_array(PackedVector3Array([a, b, c, a, c, d]))
+	for x in range(-int(half), int(half), 14):
+		_box("paint", Vector3(x, 0.15, shore + 136.0), Vector3(0.7, 0.7, 0.7), Color("e0452a"))
 
 
 ## Height of the terrain mesh (flat triangles between grid points).

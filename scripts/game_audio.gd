@@ -7,6 +7,11 @@ var music := AudioStreamPlayer.new()
 var _sfx := AudioStreamPlayer.new()
 var _sounds := {}
 var _engine := AudioStreamPlayer.new()
+var _step := AudioStreamPlayer.new()
+var _crash := AudioStreamPlayer.new()
+var _ambience := AudioStreamPlayer.new()
+var _scene := AudioStreamPlayer.new()
+var _theme: AudioStreamWAV
 
 
 func _ready() -> void:
@@ -26,6 +31,53 @@ func _ready() -> void:
 	_engine.stream = _engine_loop()
 	_engine.volume_db = -12.0
 	add_child(_engine)
+	for player in [_step, _crash, _ambience]:
+		player.bus = "SFX"
+		add_child(player)
+	_step.stream = _thud()
+	_step.volume_db = -10.0
+	_crash.stream = impact()
+	_crash.volume_db = -4.0
+	_ambience.stream = coast_loop()
+	_scene.bus = "Music"
+	add_child(_scene)
+
+
+func footstep() -> void:
+	_step.pitch_scale = randf_range(0.85, 1.15)
+	_step.play()
+
+
+func crash() -> void:
+	if not _crash.playing:
+		_crash.play()
+
+
+## City hum and waves, louder towards the beach. One player, so it can never stack.
+func ambience(on: bool, shore: float) -> void:
+	if on:
+		_ambience.volume_db = lerpf(-24.0, -9.0, shore)
+	if on != _ambience.playing:
+		_ambience.playing = on
+
+
+func scene_music(on: bool) -> void:
+	if on and _scene.stream == null:
+		_scene.stream = theme()
+	_scene.playing = on
+
+
+func _thud() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	var count := RATE / 12
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var low := 0.0
+	for i in count:
+		low = lerpf(low, rng.randf_range(-1.0, 1.0), 0.12)
+		data.encode_s16(i * 2, clampi(int(low * 18000.0 * pow(1.0 - float(i) / count, 3.0)), -32000, 32000))
+	return _wav(data, RATE)
 
 
 func engine(on: bool) -> void:
@@ -86,8 +138,15 @@ func coast_loop() -> AudioStreamWAV:
 	return _looped(_wav(data, rate), count)
 
 
-## An original slow theme: minor chords with a simple melody on top.
+## Built once and shared by the intro and the cutscenes.
 func theme() -> AudioStreamWAV:
+	if _theme == null:
+		_theme = _make_theme()
+	return _theme
+
+
+## An original slow theme: minor chords with a simple melody on top.
+func _make_theme() -> AudioStreamWAV:
 	var rate := 11025
 	var bar := rate * 3
 	var chords := [[73.4, 146.8, 174.6, 220.0], [58.3, 116.5, 174.6, 233.1], [65.4, 130.8, 164.8, 196.0], [55.0, 110.0, 164.8, 220.0]]

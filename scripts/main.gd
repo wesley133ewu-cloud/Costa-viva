@@ -19,7 +19,8 @@ const Gps := preload("res://scripts/gps.gd")
 const Tuning := preload("res://scripts/tuning.gd")
 const Airport := preload("res://scripts/airport.gd")
 const Arrival := preload("res://scripts/arrival.gd")
-const FIRST_GOAL := "Encontre uma maneira de sair do aeroporto."
+const Missions := preload("res://scripts/missions.gd")
+const Properties := preload("res://scripts/properties.gd")
 
 const MAP_VERSION := 3.0
 
@@ -35,6 +36,9 @@ var hud: Control
 var drive: Drive
 var gps: Gps
 var tuning: Tuning
+var missions: Missions
+var properties: Properties
+var life: Life
 var airport: Airport
 var arrival: Arrival
 var intro: Intro
@@ -85,12 +89,14 @@ func _ready() -> void:
 	gangs.player = player
 	add_child(gangs)
 	await get_tree().process_frame
-	var life := Life.new()
+	life = Life.new()
 	life.name = "Life"
 	life.player = player
 	life.city = city
 	add_child(life)
 	player.punched.connect(gangs.punch)
+	player.punched.connect(func(origin: Vector3, _forward: Vector3): life.scare(origin))
+	player.stepped.connect(audio.footstep)
 	player.knocked_out.connect(func(): menu.die.call_deferred())
 	player.knocked_out.connect(_respawn)
 	drive = Drive.new()
@@ -123,6 +129,12 @@ func _ready() -> void:
 	tuning.main = self
 	add_child(tuning)
 	drive.tuning = tuning
+	properties = Properties.new()
+	properties.main = self
+	add_child(properties)
+	missions = Missions.new()
+	missions.main = self
+	add_child(missions)
 	apply_settings()
 	audio.music.play()
 	if Intro.enabled:
@@ -173,16 +185,17 @@ func _end_story() -> void:
 	menu.visible = true
 	camera_rig.camera.current = true
 	apply_settings()
-	hud.objective = FIRST_GOAL
 	hud.welcome()
 	_last_position = player.position
 	menu.resume()
 	menu.save()
+	missions.start("m1")
 
 
 func _respawn() -> void:
 	drive.reset()
-	player.position = City.SPAWN
+	missions.fail()
+	player.position = properties.spawn_point()
 	player.velocity = Vector3.ZERO
 	player.health = 100.0
 	_last_position = player.position
@@ -200,6 +213,8 @@ func set_playing(playing: bool) -> void:
 	hud.visible = playing
 	camera_rig.orbiting = not playing
 	audio.music.stream_paused = playing
+	if not playing:
+		audio.ambience(false, 0.0)
 
 
 ## Copies the live world into the save data.
@@ -211,13 +226,11 @@ func capture(data: Dictionary) -> void:
 	data.day_phase = _day_phase
 	data.map = MAP_VERSION
 	data.car = drive.snapshot()
-	data.story = 1.0 if hud.objective == FIRST_GOAL else 0.0
 
 
 func restore(data: Dictionary) -> void:
 	drive.reset()
 	gps.cancel()
-	hud.objective = FIRST_GOAL if data.get("story") == 1.0 else ""
 	hud.banner = 0.0
 	# A car saved on the old streets could be inside a house now.
 	if data.get("map") == MAP_VERSION:
@@ -232,6 +245,11 @@ func restore(data: Dictionary) -> void:
 	_last_position = player.position
 	_day_phase = data.day_phase
 	_update_day_cycle()
+	missions.restore()
+	# Saves made during the first goal, before there were missions.
+	if data.get("story") == 1.0 and data.mission == "" and not "m1" in data.done:
+		missions.start("m1", false)
+	data.erase("story")
 
 
 func apply_settings() -> void:
@@ -261,6 +279,11 @@ func _physics_process(delta: float) -> void:
 	if menu == null or not menu.is_playing:
 		return
 	var step := Vector2(player.position.x - _last_position.x, player.position.z - _last_position.z)
+	var on_foot := not player.seated
+	var shore := clampf(1.0 - (City.EDGE - player.position.z) / 300.0, 0.0, 1.0)
+	audio.ambience(player.position.x > -City.EDGE - City.SIDE, shore)
+	if not on_foot and absf(drive.speed) > 7.0:
+		life.scare(player.position, 8.0)
 	_last_position = player.position
 	menu.data.play_time += delta
 	menu.data.distance += step.length()
@@ -347,5 +370,9 @@ func _update_day_cycle() -> void:
 	_environment.ambient_light_color = ambient.lerp(Color(0.55, 0.6, 0.42), twilight * 0.6)
 	_environment.ambient_light_energy = lerpf(0.4, 0.5, daylight)
 	_environment.fog_light_color = haze
+	if life:
+		life.night = sin(_day_phase) < -0.1
+	if city:
+		city._material("lamp").emission_energy_multiplier = lerpf(2.4, 0.1, daylight)
 	# Thicker haze hides the edge of a short view distance.
 	_environment.fog_density = 0.004 if Settings.values.distance == 0 else 0.002

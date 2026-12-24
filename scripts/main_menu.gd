@@ -460,6 +460,12 @@ func _build_stats() -> void:
 	_text("%s: %s" % [Settings.t("Tempo de jogo"), _duration(stats.play_time)])
 	_text("%s: %d m" % [Settings.t("Distância percorrida"), int(stats.distance)])
 	_text("%s: %d" % [Settings.t("Pulos"), int(stats.jumps)])
+	_text("%s: R$ %d" % [Settings.t("Dinheiro"), int(stats.money)])
+	_text("%s: %d / %d" % [Settings.t("Missões concluídas"), stats.done.size(), main.missions.CAMPAIGN.size()])
+	var jobs := 0
+	for count in stats.jobs.values():
+		jobs += int(count)
+	_text("%s: %d" % [Settings.t("Trabalhos feitos"), jobs])
 
 
 func _build_credits() -> void:

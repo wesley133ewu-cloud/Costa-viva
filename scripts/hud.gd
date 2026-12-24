@@ -51,8 +51,6 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
-var objective := ""
-var _district_note := 0.0
 var _story_font: Font = Art.body_font()
 var banner := 0.0 # Seconds left of the welcome title.
 
@@ -61,14 +59,9 @@ func welcome() -> void:
 	banner = 9.0
 
 
-## The welcome title first, then the current goal in a corner until it is met.
+## The welcome title first, then the current objective and mission news.
 func _draw_story(delta: float) -> void:
-	if not objective.is_empty() and player.position.x < City.EDGE - 4.0:
-		objective = ""
-		banner = 0.0
-		_district_note = 4.0
 	banner = maxf(banner - delta, 0.0)
-	_district_note = maxf(_district_note - delta, 0.0)
 	var middle := Vector2(size.x / 2.0, size.y * 0.3)
 	if banner > 4.0:
 		var alpha := minf(minf((9.0 - banner) * 2.0, (banner - 4.0) * 2.0), 1.0)
@@ -76,15 +69,22 @@ func _draw_story(delta: float) -> void:
 		var at := Vector2(0, middle.y + size.y * 0.16)
 		draw_string_outline(_story_font, at, Settings.t("Bem-vindo à cidade."), HORIZONTAL_ALIGNMENT_CENTER, size.x, 34, 8, Color(0, 0, 0, alpha))
 		draw_string(_story_font, at, Settings.t("Bem-vindo à cidade."), HORIZONTAL_ALIGNMENT_CENTER, size.x, 34, Color(Art.CREAM, alpha))
-	var note := ""
-	if _district_note > 0.0:
-		note = Settings.t("Objetivo concluído")
-	elif banner <= 4.0 and not objective.is_empty():
-		note = "%s %s" % [Settings.t("Objetivo:"), Settings.t(objective)]
+		return
+	var missions: Node = main.missions
+	if missions == null:
+		return
+	if missions.notice_time > 0.0:
+		_line(size.y * 0.36, missions.notice, 34, Art.CREAM)
+	var note: String = missions.objective()
 	if not note.is_empty():
-		var at := Vector2(0, size.y * 0.26)
-		draw_string_outline(_story_font, at, note, HORIZONTAL_ALIGNMENT_CENTER, size.x, 24, 7, Color.BLACK)
-		draw_string(_story_font, at, note, HORIZONTAL_ALIGNMENT_CENTER, size.x, 24, Color("ffd66b"))
+		if missions.left > 0.0:
+			note += "  %d s" % ceili(missions.left)
+		_line(size.y * 0.26, "%s %s" % [Settings.t("Objetivo:"), Settings.t(note)], 24, Color("ffd66b"))
+
+
+func _line(y: float, text: String, font_size: int, color: Color) -> void:
+	draw_string_outline(_story_font, Vector2(0, y), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, font_size, 7, Color.BLACK)
+	draw_string(_story_font, Vector2(0, y), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, font_size, color)
 
 
 func _draw() -> void:
@@ -97,6 +97,7 @@ func _draw() -> void:
 	draw_rect(bar.grow(4), Color.BLACK)
 	draw_rect(bar, Color("4a1414"))
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(player.health / 100.0, 0.0, 1.0), bar.size.y)), Color("c4302b"))
+	_text(Vector2(right, 202), "R$ %08d" % int(main.menu.data.money if main.menu else 0.0), 32, Color("6fc25a"), true)
 	# Fists: the only weapon so far.
 	var box := Rect2(right - 288, 84, 80, 80)
 	draw_rect(box.grow(4), Color.BLACK)
@@ -111,7 +112,7 @@ func _draw() -> void:
 	if main.gps.active:
 		_text(Vector2(26, RADIUS * 2 + 92), "%s  %d m" % [main.gps.label, int(main.gps.distance)], 24, main.gps.COLOR)
 	if main.drive.car:
-		_text(Vector2(right, 210), "%d km/h" % int(absf(main.drive.speed) * 3.6), 40, Color("f4e7cd"), true)
+		_text(Vector2(right, 246), "%d km/h" % int(absf(main.drive.speed) * 3.6), 40, Color("f4e7cd"), true)
 	_text(Vector2(26, RADIUS * 2 + 62), "%d FPS" % Engine.get_frames_per_second(), 16, Color("f1eee2"))
 
 
@@ -162,6 +163,12 @@ func _draw_radar(centre: Vector2) -> void:
 		var goal: Vector2 = ((main.gps.target - here) * SCALE).rotated(yaw).limit_length(RADIUS - 8)
 		draw_circle(centre + goal, 7, Color.BLACK)
 		draw_circle(centre + goal, 5, main.gps.COLOR)
+	if main.missions:
+		for mission in main.missions.available():
+			_blip(centre, here, yaw, main.missions.spot(mission.start), Color("f2c21a"), "T" if mission.get("job", false) else "M")
+		var goal_at: Variant = main.missions.target()
+		if goal_at != null:
+			_blip(centre, here, yaw, goal_at, Color("ffdf40"), "!")
 	for car in life.cars:
 		_dot(centre, here, yaw, car.node.position, Color("e8e4d8"), 3.0)
 	for member in gangs.members:
@@ -173,6 +180,14 @@ func _draw_radar(centre: Vector2) -> void:
 	var north := centre + Vector2(0, -RADIUS - 2).rotated(yaw)
 	draw_circle(north, 13, Color.BLACK)
 	_text(north + Vector2(0, 7), "N", 20, Color.WHITE, false, true)
+
+
+## A lettered marker, kept on the rim when it is out of range.
+func _blip(centre: Vector2, here: Vector2, yaw: float, at: Vector2, color: Color, letter: String) -> void:
+	var offset: Vector2 = ((at - here) * SCALE).rotated(yaw).limit_length(RADIUS - 6)
+	draw_circle(centre + offset, 10, Color.BLACK)
+	draw_circle(centre + offset, 8, color)
+	draw_string(_font, centre + offset + Vector2(-8, 6), letter, HORIZONTAL_ALIGNMENT_CENTER, 16, 15, Color.BLACK)
 
 
 ## One piece of street or route, clipped to the radar circle.

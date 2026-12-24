@@ -4,6 +4,7 @@ extends Node3D
 
 const City := preload("res://scripts/city.gd")
 const CarModel := preload("res://scripts/car_model.gd")
+const Water := preload("res://scripts/water.gd")
 
 const REACH := 3.6
 const TOP_SPEED := 28.0
@@ -30,6 +31,18 @@ var _taken: Array[Dictionary] = []
 var _hidden_traffic: Array[Dictionary] = []
 var _entering := 0.0
 var _last: CharacterBody3D
+var _spin := 0.0
+var _steer := 0.0
+var _headlight := SpotLight3D.new()
+
+
+func _ready() -> void:
+	_headlight.spot_range = 28.0
+	_headlight.spot_angle = 32.0
+	_headlight.light_energy = 3.0
+	_headlight.light_color = Color(1.0, 0.94, 0.8)
+	_headlight.visible = false
+	add_child(_headlight)
 
 
 ## New speed for a throttle of -1..1 (negative brakes, then reverses).
@@ -45,7 +58,7 @@ static func next_speed(current: float, throttle: float, top: float, delta: float
 
 func _process(_delta: float) -> void:
 	var wanted: bool = controls.consume_use()
-	var found := {} if car or not active else _nearest()
+	var found := {} if car or not active or player.swimming else _nearest()
 	controls.show_use(car != null or not found.is_empty())
 	controls.show_shop(active and car != null and City.in_garage(car.position) and absf(speed) < 3.0)
 	if controls.consume_shop() and tuning:
@@ -119,6 +132,7 @@ func leave() -> void:
 	car.velocity = Vector3.ZERO
 	speed = 0.0
 	car = null
+	_headlight.visible = false
 	_entering = 0.0
 	player.stand(at)
 	main.camera_rig.follow(null)
@@ -129,7 +143,7 @@ func leave() -> void:
 ## Back to the untouched city, for a new game, a loaded save or a knock-out.
 func reset() -> void:
 	if tuning:
-		tuning.close()
+		tuning.cancel()
 	if car:
 		leave()
 	_last = null
@@ -150,7 +164,9 @@ func reset() -> void:
 func snapshot() -> Dictionary:
 	if _last == null or not is_instance_valid(_last):
 		return {}
-	return {"model": _last.get_child(0).get_meta("car"), "tune": _last.get_meta("tune"),
+	# Parts being tried in the garage are not saved until paid for.
+	var tune: Dictionary = tuning.before if tuning and tuning.open and _last == car else _last.get_meta("tune")
+	return {"model": _last.get_child(0).get_meta("car"), "tune": tune,
 		"x": _last.position.x, "y": _last.position.y, "z": _last.position.z, "yaw": _last.rotation.y}
 
 
@@ -232,9 +248,12 @@ func _physics_process(delta: float) -> void:
 	var forward := car.basis.z
 	var fall := -1.0 if car.is_on_floor() else car.velocity.y - GRAVITY * delta
 	car.velocity = Vector3(forward.x * speed, fall, forward.z * speed)
+	var before := speed
 	car.move_and_slide()
 	if car.is_on_wall():
 		speed = car.get_real_velocity().dot(forward)
+		if absf(before) - absf(speed) > 6.0:
+			main.audio.crash()
 	var model: Node3D = car.get_child(0)
 	var up := car.basis.inverse() * (car.get_floor_normal() if car.is_on_floor() else Vector3.UP)
 	var lean := Basis(Quaternion(Vector3.UP, up.normalized()))
@@ -244,3 +263,14 @@ func _physics_process(delta: float) -> void:
 		speed = 0.0
 	player.position = car.position
 	main.audio.engine_speed(absf(speed) / TOP_SPEED)
+	_spin = fmod(_spin + speed / 0.3 * delta, TAU)
+	_steer = move_toward(_steer, -input.x * 0.45, 2.5 * delta)
+	for wheel: Node3D in model.get_meta("wheels"):
+		wheel.rotation = Vector3(_spin, _steer if wheel.position.z > 0.0 else 0.0, 0.0)
+	_headlight.visible = sin(main._day_phase) < -0.1
+	_headlight.position = car.position + forward * 2.3 + Vector3(0, 0.8, 0)
+	_headlight.rotation = Vector3(-0.08, car.rotation.y + PI, 0.0)
+	if Water.surface(car.position.x, car.position.z) - car.position.y > 0.9:
+		# The engine drowns and the driver swims out.
+		main.audio.crash()
+		leave()

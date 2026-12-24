@@ -20,6 +20,8 @@ var _shop := false
 var _can_shop := false
 var _can_use := false
 var _holds := {} # finger -> driving button held by it
+var _action := false
+var _action_label := ""
 
 
 func _ready() -> void:
@@ -83,6 +85,24 @@ func show_shop(shown: bool) -> void:
 		queue_redraw()
 
 
+## The context button: talk, pick up, start a mission, buy.
+func show_action(label: String) -> void:
+	if label != _action_label:
+		_action_label = label
+		_action = false
+		queue_redraw()
+
+
+func consume_action() -> bool:
+	var action := _action or Input.is_action_just_pressed("talk")
+	_action = false
+	return action
+
+
+func _action_center() -> Vector2:
+	return Vector2(size.x - 250, size.y * 0.4)
+
+
 func _shop_center() -> Vector2:
 	return Vector2(size.x - 90, size.y * 0.4 + 140)
 
@@ -108,6 +128,7 @@ func set_active(active: bool) -> void:
 	visible = active
 	_holds.clear()
 	_use = false
+	_action = false
 	_release(_stick_finger)
 	_release(_look_finger)
 	_jump = false
@@ -150,7 +171,9 @@ func _punch_center() -> Vector2:
 
 
 func _press(finger: int, at: Vector2) -> void:
-	if _can_use and at.distance_to(_use_center()) <= BUTTON_RADIUS:
+	if _action_label != "" and at.distance_to(_action_center()) <= BUTTON_RADIUS:
+		_action = true
+	elif _can_use and at.distance_to(_use_center()) <= BUTTON_RADIUS:
 		_use = true
 	elif _can_shop and at.distance_to(_shop_center()) <= BUTTON_RADIUS:
 		_shop = true
@@ -194,6 +217,8 @@ func _notification(what: int) -> void:
 
 
 func _draw() -> void:
+	if _action_label != "":
+		_draw_button(_action_center(), Settings.t(_action_label), true)
 	if _can_use:
 		_draw_button(_use_center(), Settings.t("SAIR" if driving else "ENTRAR"), true)
 	if _can_shop:

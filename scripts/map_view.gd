@@ -42,6 +42,14 @@ func places() -> Array:
 		list.insert(list.size(), {"name": Countryside.FARM_NAMES[i], "at": Vector2(farm.x, farm.y), "color": Color("e8b23c")})
 	list.append({"name": "Cachoeira", "at": Vector2(Countryside.river_x(Countryside.CLIFF_Z) + 34.0, Countryside.CLIFF_Z - 18.0), "color": Color("7fd0e8")})
 	list.append({"name": "Lagoa Funda", "at": Countryside.LAKE, "color": Color("3a7fe0")})
+	for mission in main.missions.available():
+		list.append({"name": mission.name, "at": main.missions.spot(mission.start), "color": Color("f2c21a")})
+	var goal: Variant = main.missions.target()
+	if goal != null:
+		list.append({"name": "Objetivo", "at": goal, "color": Color("ffdf40")})
+	for home in main.properties.HOMES:
+		var gate: Vector3 = main.properties.gates[home.id]
+		list.append({"name": home.name, "at": Vector2(gate.x, gate.z), "color": Color("7ae06a")})
 	for shop in main.city.shops:
 		list.append({"name": shop.name, "at": shop.at, "color": Color("f4e7cd"), "shop": true})
 	return list

@@ -8,7 +8,7 @@ const CELL := 6.0
 const EAST := -690.0 # Joins the city park here.
 const WEST := -1290.0
 const NORTH := -684.0
-const SOUTH := 528.0
+const SOUTH := 532.0 # Just past the world wall, so there is no gap to fall into.
 const CHUNK := 96.0
 const PLATEAU := 24.0
 const CLIFF_Z := -220.0
@@ -313,6 +313,7 @@ func _farm(index: int) -> void:
 	city._label(FARM_NAMES[index].to_upper(), Vector3(0, 6.0, 5.7), 0.009)
 	city._xf = Transform3D.IDENTITY
 	_silo(c + Vector3(30, 0, -20))
+	city._car(c + Vector3(0, 0, -12), PI / 2.0 + index)
 	_windmill(c + Vector3(-34, 0, -6))
 	# Fence with a gate on the south side.
 	var half := farm.z - 6.0

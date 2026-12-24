@@ -7,6 +7,7 @@ const ACTIONS := {
 	"run": [KEY_SHIFT, "Correr"], "jump": [KEY_SPACE, "Pular"], "punch": [KEY_F, "Soco"],
 	"interact": [KEY_E, "Entrar/sair do carro"],
 	"map": [KEY_M, "Abrir mapa"],
+	"talk": [KEY_R, "Ação / conversar"],
 }
 const CHOICES := {"quality": 3, "resolution": 3, "textures": 3, "distance": 3}
 const DEFAULTS := {"quality": 2, "resolution": 2, "textures": 2, "distance": 1,
@@ -33,7 +34,11 @@ const ENGLISH := {
 	"Encontre uma maneira de sair do aeroporto.": "Find a way out of the airport.",
 	"Torre Coastline: voo 207, pista livre para pouso.": "Coastline Tower: flight 207, cleared to land.",
 	"Torre Coastline: siga para o portão 2. Bem-vindos.": "Coastline Tower: taxi to gate 2. Welcome.",
-	"Interior": "Countryside",
+	"Interior": "Countryside", "Ação / conversar": "Action / talk", "FALAR": "TALK", "PEGAR": "PICK UP",
+	"ENTREGAR": "DELIVER", "MISSÃO": "MISSION", "TRABALHO": "JOB", "DESCANSAR": "REST", "COMPRAR": "BUY",
+	"CONFIRMAR": "CONFIRM", "PAGAR E SAIR": "PAY AND LEAVE", "SALDO INSUFICIENTE": "NOT ENOUGH MONEY",
+	"DESCARTAR E SAIR": "DISCARD AND LEAVE",
+	"Dinheiro": "Money", "Missões concluídas": "Missions done", "Trabalhos feitos": "Jobs done",
 	"ENTRAR": "ENTER", "ACELERAR": "GAS", "FREIO/RÉ": "BRAKE", "Entrar/sair do carro": "Enter/leave car",
 	"JOGAR": "PLAY", "CONFIGURAÇÕES": "SETTINGS", "Configurações": "Settings", "Pausa": "Paused",
 	"Continuar": "Resume", "MAPA": "MAP", "Mapa": "Map", "Créditos": "Credits", "Estatísticas": "Statistics",
@@ -122,7 +127,7 @@ static func _apply_input() -> void:
 		"look_up": [JOY_AXIS_RIGHT_Y, -1.0], "look_down": [JOY_AXIS_RIGHT_Y, 1.0],
 		"look_left": [JOY_AXIS_RIGHT_X, -1.0], "look_right": [JOY_AXIS_RIGHT_X, 1.0]}
 	var buttons := {"jump": [JOY_BUTTON_A], "run": [JOY_BUTTON_X, JOY_BUTTON_RIGHT_SHOULDER],
-		"punch": [JOY_BUTTON_B], "interact": [JOY_BUTTON_Y], "pause": [JOY_BUTTON_START], "map": [JOY_BUTTON_BACK]}
+		"punch": [JOY_BUTTON_B], "interact": [JOY_BUTTON_Y], "pause": [JOY_BUTTON_START], "map": [JOY_BUTTON_BACK], "talk": [JOY_BUTTON_LEFT_SHOULDER]}
 	for action in ACTIONS.keys() + ["look_up", "look_down", "look_left", "look_right", "pause"]:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action, 0.2)
