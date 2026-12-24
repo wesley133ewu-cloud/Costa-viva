@@ -18,7 +18,7 @@ const Intro := preload("res://scripts/intro.gd")
 const Gps := preload("res://scripts/gps.gd")
 const Tuning := preload("res://scripts/tuning.gd")
 
-const MAP_VERSION := 2.0
+const MAP_VERSION := 3.0
 
 var city: City
 var gangs: Gangs
@@ -179,7 +179,9 @@ func capture(data: Dictionary) -> void:
 func restore(data: Dictionary) -> void:
 	drive.reset()
 	gps.cancel()
-	drive.restore(data.get("car"))
+	# A car saved on the old streets could be inside a house now.
+	if data.get("map") == MAP_VERSION:
+		drive.restore(data.get("car"))
 	player.position = Vector3(data.x, data.y, data.z)
 	# Saves from the old city could land inside a new building.
 	if data.get("map") != MAP_VERSION:

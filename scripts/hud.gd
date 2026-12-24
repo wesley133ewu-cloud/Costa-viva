@@ -91,32 +91,20 @@ func _draw_radar(centre: Vector2) -> void:
 	var here := Vector2(player.position.x, player.position.z)
 	var reach := RADIUS / SCALE
 	draw_circle(centre, RADIUS, Color("55664a"))
-	for k in City.BLOCKS + 1:
-		var road := -City.HALF + k * City.PITCH
-		for axis in 2:
-			var away := road - here[axis]
-			if absf(away) >= reach:
+	var near := Vector2i(((City.unbend(here) + Vector2.ONE * City.HALF) / City.PITCH).round())
+	for y in range(near.y - 3, near.y + 4):
+		for x in range(near.x - 3, near.x + 4):
+			var node := Vector2i(x, y)
+			if x < 0 or y < 0 or x >= Roads.SIZE or y >= Roads.SIZE:
 				continue
-			var half := sqrt(reach * reach - away * away)
-			var from := maxf(-half, -City.HALF - here[1 - axis])
-			var to := minf(half, City.HALF - here[1 - axis])
-			if from >= to:
-				continue
-			var a := Vector2(away, from) if axis == 0 else Vector2(from, away)
-			var b := Vector2(away, to) if axis == 0 else Vector2(to, away)
-			draw_line(centre + a.rotated(yaw) * SCALE, centre + b.rotated(yaw) * SCALE, Color("b9b6a8"), City.ROAD * SCALE * 0.55)
+			for other in [node + Vector2i.RIGHT, node + Vector2i.DOWN]:
+				if Roads.is_open(node, other):
+					var street := Roads.curve(node, other)
+					for i in range(1, street.size()):
+						_radar_line(centre, here, yaw, street[i - 1], street[i], Color("b9b6a8"), City.ROAD * SCALE * 0.55)
 	var path: PackedVector2Array = main.gps.route
 	for i in range(1, path.size()):
-		var a := ((path[i - 1] - here) * SCALE).rotated(yaw)
-		var b := ((path[i] - here) * SCALE).rotated(yaw)
-		var inside := Geometry2D.segment_intersects_circle(a, b, Vector2.ZERO, RADIUS - 4)
-		if a.length() > RADIUS - 4:
-			if inside < 0.0:
-				continue
-			a = a.lerp(b, inside)
-		if b.length() > RADIUS - 4:
-			b = b.lerp(a, maxf(Geometry2D.segment_intersects_circle(b, a, Vector2.ZERO, RADIUS - 4), 0.0))
-		draw_line(centre + a, centre + b, main.gps.COLOR, 4.0)
+		_radar_line(centre, here, yaw, path[i - 1], path[i], main.gps.COLOR, 4.0)
 	if main.gps.active:
 		var goal: Vector2 = ((main.gps.target - here) * SCALE).rotated(yaw).limit_length(RADIUS - 8)
 		draw_circle(centre + goal, 7, Color.BLACK)
@@ -132,6 +120,20 @@ func _draw_radar(centre: Vector2) -> void:
 	var north := centre + Vector2(0, -RADIUS - 2).rotated(yaw)
 	draw_circle(north, 13, Color.BLACK)
 	_text(north + Vector2(0, 7), "N", 20, Color.WHITE, false, true)
+
+
+## One piece of street or route, clipped to the radar circle.
+func _radar_line(centre: Vector2, here: Vector2, yaw: float, from: Vector2, to: Vector2, color: Color, width: float) -> void:
+	var a := ((from - here) * SCALE).rotated(yaw)
+	var b := ((to - here) * SCALE).rotated(yaw)
+	var limit := RADIUS - 4.0
+	if a.length() > limit and b.length() > limit:
+		return
+	if a.length() > limit:
+		a = a.lerp(b, maxf(Geometry2D.segment_intersects_circle(a, b, Vector2.ZERO, limit), 0.0))
+	if b.length() > limit:
+		b = b.lerp(a, maxf(Geometry2D.segment_intersects_circle(b, a, Vector2.ZERO, limit), 0.0))
+	draw_line(centre + a, centre + b, color, width)
 
 
 func _dot(centre: Vector2, here: Vector2, yaw: float, at: Vector3, color: Color, radius: float) -> void:

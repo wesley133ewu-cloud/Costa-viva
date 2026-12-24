@@ -77,6 +77,7 @@ func _run() -> void:
 	await _test_drive(main)
 	await _test_intro(main)
 	await _test_city_services(main)
+	_test_winding()
 	var Hud := load("res://scripts/hud.gd")
 	_check(Hud.clock(PI / 2.0) == "12:00" and Hud.clock(0.0) == "06:00", "HUD clock follows the sun")
 	print("FAILED: %d" % _failures if _failures else "ALL OK")
@@ -240,18 +241,24 @@ func _test_relief(main: Node) -> void:
 
 func _test_centre(main: Node) -> void:
 	var player = main.player
-	player.position = Vector3(0, main.city.relief(0.0, 90.0) + 1.0, 90)
+	var from: Vector2 = City.bend(Vector2(0, 90))
+	player.position = Vector3(from.x, City.relief(0.0, 90.0) + 1.0, from.y)
 	player.velocity = Vector3.ZERO
 	main.camera_rig.yaw = 0.0
 	await _frames(60)
 	_check(player.is_on_floor(), "player stands on the central hill")
 	var start: float = player.position.y
 	main.controls._stick = Vector2(0, -1)
-	await _frames(600)
+	# Follow the winding street: aim a few meters ahead along it.
+	for i in 600:
+		var here := Vector2(player.position.x, player.position.z)
+		var ahead := City.bend(Vector2(0, City.unbend(here).y - 5.0)) - here
+		main.camera_rig.yaw = atan2(-ahead.x, -ahead.y)
+		await _frames(1)
 	main.controls._stick = Vector2.ZERO
 	await _frames(20)
-	var ground: float = main.city.relief(player.position.x, player.position.z)
-	_check(player.position.y > start + 1.0 and absf(player.position.y - ground) < 0.6, "the central street climbs the hill")
+	var under := City.unbend(Vector2(player.position.x, player.position.z))
+	_check(player.position.y > start + 1.0 and absf(player.position.y - City.relief(under.x, under.y)) < 0.6, "the central street climbs the hill")
 
 
 func _test_life(main: Node) -> void:
@@ -362,6 +369,18 @@ func _test_city_services(main: Node) -> void:
 	_check(main.drive.snapshot().tune.paint == 1.0, "tuning is restored")
 	main.drive.restore({"model": "nada", "tune": 3})
 	_check(main.drive.snapshot().model == City.CARS[0], "a broken saved car is ignored")
+
+
+func _test_winding() -> void:
+	var worst := 0.0
+	var swing := 0.0
+	for x in range(-128, 105, 7):
+		for z in range(-180, 129, 7):
+			var at := Vector2(x, z)
+			worst = maxf(worst, City.unbend(City.bend(at)).distance_to(at))
+			swing = maxf(swing, City.bend(at).distance_to(at))
+	_check(swing > 5.0 and worst < 0.1, "the central streets wind and can be mapped back")
+	_check(City.bend(Vector2(8.5, 160)) == Vector2(8.5, 160) and City.bend(City.PEAK) == City.PEAK, "the rest stays put")
 
 
 func _layout() -> void:

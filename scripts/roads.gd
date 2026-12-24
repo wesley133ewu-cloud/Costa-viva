@@ -18,6 +18,26 @@ static func node_position(node: Vector2i) -> Vector2:
 	return Vector2(node) * City.PITCH - Vector2.ONE * City.HALF
 
 
+## The street between two crossings as it lies on the ground.
+static func curve(a: Vector2i, b: Vector2i) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for n in 9:
+		points.append(City.bend(node_position(a).lerp(node_position(b), n / 8.0)))
+	return points
+
+
+## A route on the grid, cut into short pieces and bent like the streets.
+static func bent(path: PackedVector2Array) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in range(1, path.size()):
+		var steps := maxi(1, ceili(path[i - 1].distance_to(path[i]) / 6.0))
+		for n in steps:
+			points.append(City.bend(path[i - 1].lerp(path[i], float(n) / steps)))
+	if not path.is_empty():
+		points.append(City.bend(path[-1]))
+	return points
+
+
 static func id(node: Vector2i) -> int:
 	return node.y * SIZE + node.x
 
@@ -119,7 +139,9 @@ static func light(time: float, axis: int) -> String:
 	return "green" if t < 8.0 else ("yellow" if t < 10.0 else "red")
 
 
-static func street_name(at: Vector3) -> String:
+static func street_name(world: Vector3) -> String:
+	var grid := City.unbend(Vector2(world.x, world.z))
+	var at := Vector3(grid.x, 0, grid.y)
 	if absf(at.x) > City.HALF + 8.0 or absf(at.z) > City.HALF + 8.0:
 		return ""
 	var i := roundi((at.x + City.HALF) / City.PITCH)

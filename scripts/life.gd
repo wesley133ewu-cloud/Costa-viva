@@ -87,17 +87,19 @@ static func open_street(at: Vector3, way: Vector3) -> bool:
 ## Puts someone on a street near the player, `offset` from its middle, on the right-hand side.
 func _place(who: Dictionary, offset: float, road_user: bool, closest: float) -> void:
 	var node: Node3D = who.node
+	var centre := City.unbend(Vector2(player.position.x, player.position.z))
 	for attempt in 30:
 		var way := Vector3(1, 0, 0).rotated(Vector3.UP, _rng.randi() % 4 * PI / 2.0).round()
 		var line := roundf((_rng.randf_range(-80, 80) + City.HALF
-			+ (player.position.x if way.z != 0.0 else player.position.z)) / City.PITCH) * City.PITCH - City.HALF
-		var along := _rng.randf_range(-80, 80) + (player.position.z if way.z != 0.0 else player.position.x)
+			+ (centre.x if way.z != 0.0 else centre.y)) / City.PITCH) * City.PITCH - City.HALF
+		var along := _rng.randf_range(-80, 80) + (centre.y if way.z != 0.0 else centre.x)
 		var at := Vector3(line, 0, along) if way.z != 0.0 else Vector3(along, 0, line)
 		at += way.cross(Vector3.UP) * offset
 		var free := not road_user or cars.all(func(c): return c == who or c.node.position.distance_to(at) > 10.0)
 		if open_street(at, way) and at.distance_to(player.position) > closest and free:
 			who.way = way
-			node.position = at
+			who.flat = at
+			node.position = City._lifted(at)
 			node.visible = true
 			return
 	node.visible = false
@@ -108,16 +110,17 @@ func _physics_process(delta: float) -> void:
 	for i in PEOPLE:
 		var person := people[i]
 		var node: Node3D = person.node
-		var next: Vector3 = node.position + person.way * person.speed * delta
+		var next: Vector3 = person.flat + person.way * person.speed * delta
 		if next.distance_to(player.position) > KEEP or not open_street(next, person.way):
 			_place(person, SIDEWALK, false, 35.0)
 			continue
 		var middle_x := absf(fposmod(next.x + City.HALF + City.PITCH / 2.0, City.PITCH) - City.PITCH / 2.0)
 		var middle_z := absf(fposmod(next.z + City.HALF + City.PITCH / 2.0, City.PITCH) - City.PITCH / 2.0)
 		var on_road := minf(middle_x, middle_z) < City.ROAD / 2.0
-		next.y = City.relief(next.x, next.z) + (0.0 if on_road else City.CURB)
-		node.position = next
-		node.rotation.y = atan2(person.way.x, person.way.z)
+		next.y = 0.0 if on_road else City.CURB
+		person.flat = next
+		node.position = City._lifted(next)
+		node.rotation.y = City.turned(next, atan2(person.way.x, person.way.z))
 		var animation: AnimationPlayer = person.animation
 		animation.active = next.distance_to(player.position) < 60.0
 		if animation.current_animation != person.clip:
@@ -131,15 +134,15 @@ func _physics_process(delta: float) -> void:
 
 
 ## Right-hand lane position `distance` meters along the street from `a` to `b`.
-static func lane_point(a: Vector2i, b: Vector2i, distance: float) -> Vector3:
+static func lane_flat(a: Vector2i, b: Vector2i, distance: float) -> Vector3:
 	var way := Vector2(b - a)
 	var at := Roads.node_position(a) + way * distance + way.orthogonal() * -LANE
-	return Vector3(at.x, City.relief(at.x, at.y), at.y)
+	return Vector3(at.x, 0.0, at.y)
 
 
 func _place_car(car: Dictionary, closest: float) -> void:
 	var node: Node3D = car.node
-	var near := Vector2i(((Vector2(player.position.x, player.position.z) + Vector2.ONE * City.HALF) / City.PITCH).round())
+	var near := Vector2i(((City.unbend(Vector2(player.position.x, player.position.z)) + Vector2.ONE * City.HALF) / City.PITCH).round())
 	for attempt in 30:
 		var a := near + Vector2i(_rng.randi_range(-1, 1), _rng.randi_range(-1, 1))
 		a = a.clamp(Vector2i.ZERO, Vector2i.ONE * City.BLOCKS)
@@ -148,7 +151,8 @@ func _place_car(car: Dictionary, closest: float) -> void:
 			continue
 		var b := options[_rng.randi() % options.size()]
 		var along := _rng.randf_range(STOP, City.PITCH - STOP - 1.0)
-		var at := lane_point(a, b, along)
+		var flat := lane_flat(a, b, along)
+		var at := City._lifted(flat)
 		var free := cars.all(func(c): return c == car or c.node.position.distance_to(at) > 10.0)
 		if free and at.distance_to(player.position) > closest and at.distance_to(player.position) < KEEP:
 			car.from = a
@@ -156,8 +160,9 @@ func _place_car(car: Dictionary, closest: float) -> void:
 			car.along = along
 			car.turn = []
 			car.stuck = 0.0
+			car.flat = flat
 			node.position = at
-			node.rotation.y = atan2(b.x - a.x, b.y - a.y)
+			node.rotation.y = City.turned(flat, atan2(b.x - a.x, b.y - a.y))
 			node.visible = true
 			return
 	car.from = Vector2i.ZERO
@@ -194,8 +199,8 @@ func _drive_car(index: int, delta: float) -> void:
 			if options.size() > 1:
 				options.erase(car.from)
 			var after := options[_rng.randi() % options.size()]
-			var start := lane_point(car.from, car.to, line)
-			var end := lane_point(car.to, after, STOP)
+			var start := lane_flat(car.from, car.to, line)
+			var end := lane_flat(car.to, after, STOP)
 			var into := Vector3(car.to.x - car.from.x, 0, car.to.y - car.from.y)
 			var out := Vector3(after.x - car.to.x, 0, after.y - car.to.y)
 			var corner := (start + end) / 2.0 if absf(into.dot(out)) > 0.5 else start + into * (end - start).dot(into)
@@ -209,11 +214,13 @@ func _drive_car(index: int, delta: float) -> void:
 			car.along = STOP
 			return
 		car.along = along
-		next = lane_point(car.from, car.to, along)
+		next = lane_flat(car.from, car.to, along)
 	else:
-		next = node.position.move_toward(car.turn[0], step)
+		next = car.flat.move_toward(car.turn[0], step)
 		if next.is_equal_approx(car.turn[0]):
 			car.turn.pop_front()
+	car.flat = next
+	next = City._lifted(next)
 	var moved := next - node.position
 	var yaw := atan2(moved.x, moved.z) if Vector2(moved.x, moved.z).length() > 0.001 else node.rotation.y
 	var pitch := atan2(moved.y, Vector2(moved.x, moved.z).length()) if moved.length() > 0.001 else 0.0
@@ -249,7 +256,7 @@ func _build_lights() -> void:
 			for other in Roads.neighbours(node):
 				var into := Vector2(node - other)
 				var at := Roads.node_position(node) - into * (City.ROAD / 2.0 + 0.6) - into.orthogonal() * (City.ROAD / 2.0 + 0.5)
-				var base := Vector3(at.x, City.relief(at.x, at.y), at.y)
+				var base := City._lifted(Vector3(at.x, 0, at.y))
 				poles.append(Transform3D(Basis(), base + Vector3(0, 2.1, 0)))
 				heads[0 if node.x == other.x else 1].append(Transform3D(Basis(), base + Vector3(0, 4.4, 0)))
 	_many(pole, poles)

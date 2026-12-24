@@ -81,7 +81,10 @@ func _draw() -> void:
 		for x in Roads.SIZE:
 			var node := Vector2i(x, y)
 			for other in Roads.neighbours(node):
-				draw_line(to_map(Roads.node_position(node)), to_map(Roads.node_position(other)), Color("d8d0bc"), 3.0)
+				var street := PackedVector2Array()
+				for point in Roads.curve(node, other):
+					street.append(to_map(point))
+				draw_polyline(street, Color("d8d0bc"), 3.0)
 	var font := Art.body_font()
 	for i in range(0, Roads.SIZE, 3):
 		_name(font, to_map(Vector2(-City.EDGE - 90, Roads.node_position(Vector2i(0, i)).y)), Roads.STREETS[i], 12)

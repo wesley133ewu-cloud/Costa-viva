@@ -8,7 +8,7 @@ static var folder := "user://saves"
 
 
 static func new_data() -> Dictionary:
-	return {"map": 2.0, "x": 8.5, "y": 0.2, "z": 160.0, "yaw": 0.0, "day_phase": 0.25,
+	return {"map": 3.0, "x": 8.5, "y": 0.2, "z": 160.0, "yaw": 0.0, "day_phase": 0.25,
 		"play_time": 0.0, "distance": 0.0, "jumps": 0.0, "saved_at": 0.0}
 
 

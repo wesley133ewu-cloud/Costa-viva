@@ -94,6 +94,7 @@ const BUMP_HEIGHTS: Array[float] = [8.0, 3.5, 3.0]
 # Flat outside this: spawn to the south, highway to the north, city hill to the west, overpass to the east.
 const RELIEF := Rect2(-128, -180, 232, 308)
 const CELL := 2.0
+const WINDING := 7.0 # Meters a street can swing to each side.
 
 
 static func district_name(z: float) -> String:
@@ -169,11 +170,16 @@ func _update_streaming() -> void:
 		chunk.visible = center.distance_to(camera.global_position) - STREAM_CHUNK_HALF < stream_distance
 
 
-## Height of the streets in the city centre.
-static func relief(x: float, z: float) -> float:
+## 0 outside the old centre, 1 well inside it. Only there do the streets climb and wind.
+static func _mask(x: float, z: float) -> float:
 	var end := RELIEF.end
-	var mask := smoothstep(RELIEF.position.x, RELIEF.position.x + 56.0, x) * (1.0 - smoothstep(end.x - 56.0, end.x, x)) \
+	return smoothstep(RELIEF.position.x, RELIEF.position.x + 56.0, x) * (1.0 - smoothstep(end.x - 56.0, end.x, x)) \
 		* smoothstep(RELIEF.position.y, RELIEF.position.y + 56.0, z) * (1.0 - smoothstep(end.y - 56.0, end.y, z))
+
+
+## Height of the streets. Takes grid coordinates, the ones before `bend`.
+static func relief(x: float, z: float) -> float:
+	var mask := _mask(x, z)
 	if mask <= 0.0:
 		return 0.0
 	var height := 0.0
@@ -184,8 +190,34 @@ static func relief(x: float, z: float) -> float:
 	return height * mask
 
 
+## Where a point of the straight grid ends up: the streets of the centre are bent sideways.
+static func bend(at: Vector2) -> Vector2:
+	var mask := _mask(at.x, at.y)
+	return at + Vector2(sin(at.y * 0.047 + 0.6) + 0.35 * sin(at.y * 0.11),
+		sin(at.x * 0.052 + 2.0) + 0.35 * sin(at.x * 0.123)) * WINDING * mask
+
+
+## The grid point that `bend` moved to `at`.
+static func unbend(at: Vector2) -> Vector2:
+	var guess := at
+	for i in 12:
+		guess += (at - bend(guess)) * 0.7
+	return guess
+
+
+## A heading on the grid turned to follow the bent street. `across` takes the local x axis as the street.
+static func turned(at: Vector3, yaw: float, across := false) -> float:
+	var axis := Vector2(sin(yaw), cos(yaw))
+	if across:
+		axis = Vector2(cos(yaw), -sin(yaw))
+	var here := Vector2(at.x, at.z)
+	var bent := bend(here + axis * 3.0) - bend(here - axis * 3.0)
+	return yaw + angle_difference(atan2(axis.x, axis.y), atan2(bent.x, bent.y))
+
+
 static func _lifted(at: Vector3) -> Vector3:
-	return at + Vector3(0, relief(at.x, at.z), 0)
+	var moved := bend(Vector2(at.x, at.z))
+	return Vector3(moved.x, at.y + relief(at.x, at.z), moved.y)
 
 
 ## A flat ground layer bent over the relief. `solid` also makes it walkable.
@@ -336,7 +368,7 @@ func _backyards(center: Vector3) -> void:
 
 ## A house with yard, fence and sometimes a parked car. Faces local +z.
 func _lot(at: Vector3, turn: float, poor: bool) -> void:
-	_xf = Transform3D(Basis(Vector3.UP, turn), _lifted(at))
+	_xf = Transform3D(Basis(Vector3.UP, turned(at, turn, true)), _lifted(at))
 	var size := _house(poor)
 	_foundation(size)
 	houses.append({"at": _xf, "size": size})
@@ -364,7 +396,9 @@ func _lot(at: Vector3, turn: float, poor: bool) -> void:
 ## Moves a yard item (in `_xf` space) from the house floor down to the ground under it.
 func _on_slope(local: Vector3) -> Vector3:
 	var world := _xf * local
-	return local + Vector3(0, relief(world.x, world.z) - relief(_xf.origin.x, _xf.origin.z), 0)
+	var under := unbend(Vector2(world.x, world.z))
+	var base := unbend(Vector2(_xf.origin.x, _xf.origin.z))
+	return local + Vector3(0, relief(under.x, under.y) - relief(base.x, base.y), 0)
 
 
 func _empty_lot(at: Vector3) -> void:
@@ -526,8 +560,8 @@ func _hip(base: float, size: Vector2, rise: float, color: Color) -> void:
 
 
 func _shop(at: Vector3, turn: float) -> void:
-	shops.append({"at": Vector2(at.x, at.z), "name": SHOPS[shops.size() % SHOPS.size()]})
-	_xf = Transform3D(Basis(Vector3.UP, turn), _lifted(at))
+	shops.append({"at": bend(Vector2(at.x, at.z)), "name": SHOPS[shops.size() % SHOPS.size()]})
+	_xf = Transform3D(Basis(Vector3.UP, turned(at, turn, true)), _lifted(at))
 	var color: Color = PASTEL[_rng.randi() % PASTEL.size()]
 	var model: String = ["2Story_Wide", "2Story_Wide_2Doors"][_rng.randi() % 2]
 	var size := _building(model, 4.0 if model == "2Story_Wide" else 3.0, color)
@@ -539,7 +573,7 @@ func _shop(at: Vector3, turn: float) -> void:
 
 
 func _tower(at: Vector3) -> void:
-	_xf = Transform3D(Basis(Vector3.UP, _rng.randi() % 4 * PI / 2.0), _lifted(at))
+	_xf = Transform3D(Basis(Vector3.UP, turned(at, _rng.randi() % 4 * PI / 2.0)), _lifted(at))
 	var color: Color = [Color("c9c2b2"), Color("a9b4bc"), Color("c79a78"), Color("8f9a92")][_rng.randi() % 4]
 	var size := _building(["4Story", "4Story_Center", "6Story_Stack", "6Story_Stack"][_rng.randi() % 4], _rng.randf_range(4.5, 6.0), color)
 	_foundation(size)
@@ -566,7 +600,7 @@ func _build_park(center: Vector3) -> void:
 
 ## A KayKit street object standing on the ground at `at`.
 func _prop(model: String, at: Vector3, turn: float, size: float, solid := false) -> void:
-	_xf = Transform3D(Basis(Vector3.UP, turn), _lifted(at))
+	_xf = Transform3D(Basis(Vector3.UP, turned(at, turn)), _lifted(at))
 	var box := _model("kaykit/%s.gltf" % model, Vector3.ZERO, size, {}, "kaykit")
 	if solid:
 		_collide(Vector3(0, box.y / 2.0, 0), Vector3(minf(box.x, 1.6), box.y, minf(box.z, 1.6)))
@@ -968,9 +1002,10 @@ func _plant(at: Vector3) -> void:
 func _car(at: Vector3, turn: float) -> void:
 	var previous := _xf
 	# Tilt with the street.
-	var heading := Basis(Vector3.UP, turn)
-	var front := at + heading.z * 1.5
-	var back := at - heading.z * 1.5
+	var grid := Basis(Vector3.UP, turn)
+	var heading := Basis(Vector3.UP, turned(at, turn))
+	var front := at + grid.z * 1.5
+	var back := at - grid.z * 1.5
 	var pitch := atan2(relief(front.x, front.z) - relief(back.x, back.z), 3.0)
 	_xf = Transform3D(heading * Basis(Vector3.RIGHT, -pitch), _lifted(at))
 	var car: String = CARS[_rng.randi() % CARS.size()]

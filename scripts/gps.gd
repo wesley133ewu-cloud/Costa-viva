@@ -42,7 +42,8 @@ func set_target(at: Vector2, name_text: String) -> void:
 	active = true
 	target = at
 	label = name_text
-	_marker.position = Vector3(at.x, City.relief(at.x, at.y) + 20.0, at.y)
+	var grid := City.unbend(at)
+	_marker.position = Vector3(at.x, City.relief(grid.x, grid.y) + 20.0, at.y)
 	_marker.visible = true
 	update()
 
@@ -61,7 +62,7 @@ func update() -> void:
 	if here.distance_to(target) < ARRIVAL:
 		cancel()
 		return
-	route = Roads.route(here, target)
+	route = Roads.bent(Roads.route(City.unbend(here), City.unbend(target)))
 	distance = Roads.length(route)
 	_line.mesh = _ribbon()
 
@@ -79,7 +80,8 @@ func _ribbon() -> ArrayMesh:
 			var p := a.lerp(b, float(n) / steps)
 			var q := a.lerp(b, float(n + 1) / steps)
 			for v in [p - side, q - side, q + side, p - side, q + side, p + side]:
-				points.append(Vector3(v.x, City.relief(v.x, v.y) + 0.2, v.y))
+				var grid := City.unbend(v)
+				points.append(Vector3(v.x, City.relief(grid.x, grid.y) + 0.2, v.y))
 			drawn += p.distance_to(q)
 		if drawn > 220.0:
 			break
