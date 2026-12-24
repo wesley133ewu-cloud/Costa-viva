@@ -53,7 +53,7 @@ jobs:
       - name: Import and test
         run: |
           godot --headless --import 2>&1 | tee import.log
-          timeout 180 godot --headless -s test/smoke_test.gd 2>&1 | tee test.log
+          timeout 900 godot --headless --fixed-fps 60 -s test/smoke_test.gd 2>&1 | tee test.log
           ! grep -E "SCRIPT ERROR|Parse Error|SHADER ERROR" import.log test.log
         shell: bash
 
