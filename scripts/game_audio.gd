@@ -107,6 +107,43 @@ func theme() -> AudioStreamWAV:
 	return _looped(_wav(data, rate), bar * chords.size())
 
 
+## Turbine roar with a thin whine on top.
+func jet() -> AudioStreamWAV:
+	var rate := 11025
+	var count := rate * 4
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var roar := 0.0
+	for i in count:
+		var t := float(i) / rate
+		roar = lerpf(roar, rng.randf_range(-1.0, 1.0), 0.09)
+		data.encode_s16(i * 2, clampi(int(roar * 30000.0 + sin(TAU * 1180.0 * t) * 900.0), -32000, 32000))
+	return _looped(_wav(data, rate), count)
+
+
+## Murmur of a busy hall with the two-note chime of the announcements.
+func terminal_loop() -> AudioStreamWAV:
+	var rate := 11025
+	var count := rate * 8
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 13
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var low := 0.0
+	for i in count:
+		var t := float(i) / rate
+		low = lerpf(low, rng.randf_range(-1.0, 1.0), 0.05)
+		var sample := low * (6000.0 + 2500.0 * sin(TAU * t * 0.75) * sin(TAU * t * 1.875))
+		for note in [[1.0, 660.0], [1.45, 523.0]]:
+			var age: float = t - note[0]
+			if age > 0.0:
+				sample += sin(TAU * note[1] * age) * exp(-age * 3.0) * 3500.0
+		data.encode_s16(i * 2, clampi(int(sample), -32000, 32000))
+	return _looped(_wav(data, rate), count)
+
+
 ## Low boom with a burst of noise for the title card.
 func impact() -> AudioStreamWAV:
 	var rng := RandomNumberGenerator.new()

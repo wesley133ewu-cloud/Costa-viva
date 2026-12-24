@@ -4,6 +4,7 @@ extends Control
 const Settings := preload("res://scripts/game_settings.gd")
 const City := preload("res://scripts/city.gd")
 const Roads := preload("res://scripts/roads.gd")
+const Art := preload("res://scripts/theme.gd")
 
 const RADIUS := 92.0
 const SCALE := 0.9 # Radar pixels per meter.
@@ -47,7 +48,44 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
+var objective := ""
+var _district_note := 0.0
+var _story_font: Font = Art.body_font()
+var banner := 0.0 # Seconds left of the welcome title.
+
+
+func welcome() -> void:
+	banner = 9.0
+
+
+## The welcome title first, then the current goal in a corner until it is met.
+func _draw_story(delta: float) -> void:
+	if not objective.is_empty() and player.position.x < City.EDGE - 4.0:
+		objective = ""
+		banner = 0.0
+		_district_note = 4.0
+	banner = maxf(banner - delta, 0.0)
+	_district_note = maxf(_district_note - delta, 0.0)
+	var middle := Vector2(size.x / 2.0, size.y * 0.3)
+	if banner > 4.0:
+		var alpha := minf(minf((9.0 - banner) * 2.0, (banner - 4.0) * 2.0), 1.0)
+		Art.logo(self, middle, int(size.y * 0.14), alpha)
+		var at := Vector2(0, middle.y + size.y * 0.16)
+		draw_string_outline(_story_font, at, Settings.t("Bem-vindo à cidade."), HORIZONTAL_ALIGNMENT_CENTER, size.x, 34, 8, Color(0, 0, 0, alpha))
+		draw_string(_story_font, at, Settings.t("Bem-vindo à cidade."), HORIZONTAL_ALIGNMENT_CENTER, size.x, 34, Color(Art.CREAM, alpha))
+	var note := ""
+	if _district_note > 0.0:
+		note = Settings.t("Objetivo concluído")
+	elif banner <= 4.0 and not objective.is_empty():
+		note = "%s %s" % [Settings.t("Objetivo:"), Settings.t(objective)]
+	if not note.is_empty():
+		var at := Vector2(0, size.y * 0.26)
+		draw_string_outline(_story_font, at, note, HORIZONTAL_ALIGNMENT_CENTER, size.x, 24, 7, Color.BLACK)
+		draw_string(_story_font, at, note, HORIZONTAL_ALIGNMENT_CENTER, size.x, 24, Color("ffd66b"))
+
+
 func _draw() -> void:
+	_draw_story(get_process_delta_time())
 	_draw_radar(Vector2(RADIUS + 26, RADIUS + 26))
 	var right := size.x - 30.0
 	_text(Vector2(right, 128), clock(main._day_phase), 46, Color("f1eee2"), true)

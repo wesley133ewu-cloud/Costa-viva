@@ -192,6 +192,8 @@ func new_game(target_slot: int) -> void:
 	slot = target_slot
 	_begin(Save.new_data())
 	save()
+	if main.has_method("start_story"):
+		main.start_story()
 
 
 func load_slot(target_slot: int) -> void:

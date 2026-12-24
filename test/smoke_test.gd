@@ -15,10 +15,12 @@ const Intro := preload("res://scripts/intro.gd")
 const Drive := preload("res://scripts/drive.gd")
 const Roads := preload("res://scripts/roads.gd")
 const City := preload("res://scripts/city.gd")
+const Arrival := preload("res://scripts/arrival.gd")
 
 
 func _run() -> void:
 	Intro.enabled = false
+	Arrival.enabled = false
 	# Never touch a real player's files.
 	Settings.path = "user://test_settings.cfg"
 	Save.folder = "user://test_saves"
@@ -78,6 +80,7 @@ func _run() -> void:
 	await _test_intro(main)
 	await _test_city_services(main)
 	_test_winding()
+	await _test_arrival(main)
 	var Hud := load("res://scripts/hud.gd")
 	_check(Hud.clock(PI / 2.0) == "12:00" and Hud.clock(0.0) == "06:00", "HUD clock follows the sun")
 	print("FAILED: %d" % _failures if _failures else "ALL OK")
@@ -381,6 +384,29 @@ func _test_winding() -> void:
 			swing = maxf(swing, City.bend(at).distance_to(at))
 	_check(swing > 5.0 and worst < 0.1, "the central streets wind and can be mapped back")
 	_check(City.bend(Vector2(8.5, 160)) == Vector2(8.5, 160) and City.bend(City.PEAK) == City.PEAK, "the rest stays put")
+
+
+func _test_arrival(main: Node) -> void:
+	Arrival.enabled = true
+	main.menu.new_game(1)
+	await _frames(3)
+	_check(main.arrival != null and not main.menu.visible and not main.controls.visible, "a new game opens with the arrival")
+	main.arrival.time = Arrival.APPROACH - 0.05
+	await _frames(6)
+	_check(main.airport.plane.position.y < 2.0, "the plane touches down")
+	main.arrival.time = Arrival.END
+	await _frames(5)
+	_check(main.menu.is_playing and main.menu.visible and main.camera_rig.camera.current, "the player takes over after it")
+	_check(main.player.position.distance_to(City.TERMINAL) < 30.0, "the game starts inside the terminal")
+	_check(main.hud.objective != "" and Save.read(1).story == 1.0, "the first goal is set and saved")
+	main.controls._stick = Vector2(0, -1)
+	await _frames(1100)
+	main.controls._stick = Vector2.ZERO
+	_check(main.player.position.x < City.TERMINAL.x - 31.0, "the player can walk out of the terminal")
+	main.player.position = Vector3(City.EDGE - 10, 0.3, City.TERMINAL.z)
+	await _frames(5)
+	_check(main.hud.objective == "", "leaving the airport meets the goal")
+	Arrival.enabled = false
 
 
 func _layout() -> void:

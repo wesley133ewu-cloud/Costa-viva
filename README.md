@@ -72,3 +72,5 @@ levam soco; três socos derrubam um membro. Sem vida, o jogador volta ao ponto i
 
 - **Oficina**: entre dirigindo no galpão laranja e toque em **TUNING**.
 - **Mapa** (botão MAPA ou tecla M): toque em um lugar para traçar a rota.
+
+- **Novo jogo** abre com a chegada no aeroporto (botão PULAR CENA, Esc ou Start pulam). Primeiro objetivo: sair do aeroporto.

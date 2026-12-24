@@ -17,6 +17,9 @@ const Drive := preload("res://scripts/drive.gd")
 const Intro := preload("res://scripts/intro.gd")
 const Gps := preload("res://scripts/gps.gd")
 const Tuning := preload("res://scripts/tuning.gd")
+const Airport := preload("res://scripts/airport.gd")
+const Arrival := preload("res://scripts/arrival.gd")
+const FIRST_GOAL := "Encontre uma maneira de sair do aeroporto."
 
 const MAP_VERSION := 3.0
 
@@ -32,6 +35,8 @@ var hud: Control
 var drive: Drive
 var gps: Gps
 var tuning: Tuning
+var airport: Airport
+var arrival: Arrival
 var intro: Intro
 var _shadows := true
 var _last_position := Vector3.ZERO
@@ -98,6 +103,9 @@ func _ready() -> void:
 	gps = Gps.new()
 	gps.player = player
 	add_child(gps)
+	airport = Airport.new()
+	airport.player = player
+	add_child(airport)
 
 	await get_tree().process_frame
 	hud = Hud.new()
@@ -143,6 +151,35 @@ func _end_intro() -> void:
 	menu.show_screen("home")
 
 
+## The arrival at the airport, at the start of every new game.
+func start_story() -> void:
+	if not Arrival.enabled:
+		return
+	set_playing(false)
+	menu.visible = false
+	menu.process_mode = Node.PROCESS_MODE_DISABLED
+	camera_rig.orbiting = false
+	audio.music.stream_paused = true
+	player.model_animation_player.speed_scale = 1.0
+	city.stream_distance = maxf(city.stream_distance, 330.0)
+	arrival = Arrival.new()
+	arrival.main = self
+	arrival.finished.connect(_end_story)
+	add_child(arrival)
+
+
+func _end_story() -> void:
+	menu.process_mode = Node.PROCESS_MODE_INHERIT
+	menu.visible = true
+	camera_rig.camera.current = true
+	apply_settings()
+	hud.objective = FIRST_GOAL
+	hud.welcome()
+	_last_position = player.position
+	menu.resume()
+	menu.save()
+
+
 func _respawn() -> void:
 	drive.reset()
 	player.position = City.SPAWN
@@ -174,11 +211,14 @@ func capture(data: Dictionary) -> void:
 	data.day_phase = _day_phase
 	data.map = MAP_VERSION
 	data.car = drive.snapshot()
+	data.story = 1.0 if hud.objective == FIRST_GOAL else 0.0
 
 
 func restore(data: Dictionary) -> void:
 	drive.reset()
 	gps.cancel()
+	hud.objective = FIRST_GOAL if data.get("story") == 1.0 else ""
+	hud.banner = 0.0
 	# A car saved on the old streets could be inside a house now.
 	if data.get("map") == MAP_VERSION:
 		drive.restore(data.get("car"))

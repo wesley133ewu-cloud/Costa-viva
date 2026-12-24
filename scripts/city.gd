@@ -28,6 +28,9 @@ const STREAM_CHUNK_HALF := 36.0
 ## Park to the west, airport and harbor to the east.
 const SIDE := 300.0
 const EDGE := HALF + ROAD / 2.0
+const RUNWAY_X := EDGE + 200.0
+# Passenger terminal: 60 x 36 m, street door to the west, gate door to the east.
+const TERMINAL := Vector3(EDGE + 110.0, 0, -EDGE / 2.0 - 130.0)
 const PIER_X := -150.0
 
 const PASTEL: Array[Color] = [Color("e8b48c"), Color("a9c6b4"), Color("ecd58e"), Color("c9a2a0"),
@@ -1237,12 +1240,61 @@ func _build_airport() -> void:
 		_box("stucco", at + Vector3(0, 5, 0), Vector3(36, 10, 34), Color("d2cab6"), true)
 		_box("roof", at + Vector3(0, 10.4, 0), Vector3(37, 0.8, 35), Color("8a8478"))
 		_box("paint", at + Vector3(18.1, 3.5, 0), Vector3(0.1, 7, 22), Color("4a4e54"))
-	for at in [Vector3(EDGE + 130, 0, mid - 40), Vector3(runway, 0, mid + 90)]:
+	for at in [Vector3(EDGE + 130, 0, mid - 40), Vector3(EDGE + 135, 0, mid + 45)]:
 		_plane(at)
 	_xf = Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(EDGE + 6, 0, mid + 20))
-	_label("AEROPORTO COSTA VIVA", Vector3(0, 4.0, 0), 0.022)
+	_label("AEROPORTO DE COASTLINE", Vector3(0, 4.0, 0), 0.022)
 	_xf = Transform3D.IDENTITY
+	_build_terminal()
 	_end_chunk()
+
+
+func _build_terminal() -> void:
+	var c := TERMINAL
+	var wall := Color("d9d2c2")
+	var trim := Color("2f6f73")
+	_floor("sidewalk", c + Vector3(0, 0.05, 0), Vector2(60, 36), Color(1.25, 1.22, 1.18))
+	for z in [-18.0, 18.0]:
+		_box("stucco", c + Vector3(0, 3.5, z), Vector3(60, 7, 0.5), wall, true)
+	# West and east walls, each with a wide door in the middle.
+	for x in [-30.0, 30.0]:
+		for z in [-11.5, 11.5]:
+			_box("wall_office", c + Vector3(x, 3.5, z), Vector3(0.5, 7, 13), Color.WHITE, true)
+		_box("paint", c + Vector3(x, 5.6, 0), Vector3(0.6, 2.8, 10), trim)
+	_box("roof", c + Vector3(0, 7.3, 0), Vector3(62, 0.5, 38), Color("9a958a"))
+	for x in [-20.0, -7.0, 7.0, 20.0]:
+		for z in [-9.0, 9.0]:
+			_box("paint", c + Vector3(x, 6.95, z), Vector3(5, 0.12, 0.7), Color(2.3, 2.3, 2.1))
+	# Check-in counters, waiting seats, plants and the flight boards.
+	for x in [-16.0, -9.0, -2.0]:
+		_box("paint", c + Vector3(x, 0.6, -15.5), Vector3(4, 1.2, 1.2), trim, true)
+	for x in [-14.0, -9.0, 9.0, 14.0]:
+		for n in 5:
+			var at := c + Vector3(x, 0, 6.0 + n * 1.1)
+			_box("paint", at + Vector3(0, 0.45, 0), Vector3(0.9, 0.14, 0.8), Color("30343c"))
+			_box("paint", at + Vector3(signf(x) * 0.45, 0.85, 0), Vector3(0.12, 0.8, 0.8), Color("30343c"))
+		_collide_world(c + Vector3(x, 0.45, 8.2), Vector3(1.0, 0.9, 5.4))
+	for at in [Vector3(-26, 0, -15), Vector3(-26, 0, 15), Vector3(26, 0, 15), Vector3(26, 0, -15)]:
+		_box("brick", c + at + Vector3(0, 0.4, 0), Vector3(1, 0.8, 1), Color.WHITE, true)
+		_nature("palm", c + at + Vector3(0, 0.8, 0), 0.5)
+	for side in [-1.0, 1.0]:
+		_box("paint", c + Vector3(8 * side, 4.3, -17.6), Vector3(11, 3.2, 0.15), Color("0d1420"))
+		_xf = Transform3D(Basis(), c + Vector3(8 * side, 0, -17.45))
+		var rows := ["CHEGADAS        PORTÃO", "PORTO NOVO   18:40   2", "SERRA AZUL   19:05   1", "ILHA GRANDE  19:30   3"] if side < 0 \
+			else ["PARTIDAS        PORTÃO", "BAÍA CLARA   20:10   1", "PORTO NOVO   21:00   2", "VALE VERDE   21:45   3"]
+		for i in rows.size():
+			_label(rows[i], Vector3(0, 5.4 - i * 0.65, 0), 0.0065)
+		_xf = Transform3D.IDENTITY
+	_xf = Transform3D(Basis(Vector3.UP, -PI / 2), c + Vector3(29.6, 0, 0))
+	_label("PORTÃO 2 - DESEMBARQUE", Vector3(0, 4.9, 0), 0.012)
+	_xf = Transform3D(Basis(Vector3.UP, PI / 2), c + Vector3(-29.6, 0, 0))
+	_label("SAÍDA - TÁXI E ESTACIONAMENTO", Vector3(0, 4.9, 0), 0.01)
+	_xf = Transform3D(Basis(Vector3.UP, -PI / 2), c + Vector3(-30.4, 0, 0))
+	_label("TERMINAL COASTLINE", Vector3(0, 5.8, 0), 0.016)
+	_xf = Transform3D.IDENTITY
+	# Cars to leave the airport with.
+	for z in [-9.0, -3.0, 9.0]:
+		_car(c + Vector3(-42, 0, z), PI / 2.0)
 
 
 func _plane(at: Vector3) -> void:
