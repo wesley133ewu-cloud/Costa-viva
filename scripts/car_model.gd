@@ -58,6 +58,7 @@ static func build(car: String, tune: Dictionary) -> Node3D:
 			wheels.append(child)
 		else:
 			model.remove_child(child)
+			child.owner = null # It was the scene root, which is no longer above it.
 			body.add_child(child)
 	model.add_child(body)
 	model.position = -Vector3(box.get_center().x, box.position.y, box.get_center().z)
@@ -154,3 +155,31 @@ static func _extra(root: Node3D, size: Vector3, at: Vector3, color: Color) -> Me
 	mesh.set_meta("extra", true)
 	root.add_child(mesh)
 	return mesh
+
+
+## A white service car with a coloured band, a light bar and its name on the doors.
+static func service(car: String, band: Color, text: String) -> Node3D:
+	var root := build(car, {"paint": 4})
+	var size: Vector3 = root.get_meta("size")
+	for side in [-1.0, 1.0]:
+		_extra(root, Vector3(0.04, 0.22, size.z * 0.6), Vector3(side * (size.x / 2.0 - 0.02), 0.75, 0), band)
+		var label := Label3D.new()
+		label.text = text
+		label.font_size = 48
+		label.pixel_size = 0.005
+		label.outline_size = 8
+		label.double_sided = false
+		label.position = Vector3(side * (size.x / 2.0 + 0.02), 0.76, 0)
+		label.rotation.y = side * PI / 2.0
+		label.visibility_range_end = 40.0
+		root.add_child(label)
+	var lamps: Array[MeshInstance3D] = []
+	for side in [-1.0, 1.0]:
+		var lamp := _extra(root, Vector3(0.44, 0.14, 0.28), Vector3(side * 0.26, size.y + 0.04, -0.2),
+			Color("ff2a2a") if side < 0.0 else Color("2a6bff"))
+		(lamp.mesh.material as StandardMaterial3D).shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		lamps.append(lamp)
+	root.set_meta("lamps", lamps)
+	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		mesh.visibility_range_end = 130.0
+	return root

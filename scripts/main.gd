@@ -21,8 +21,10 @@ const Airport := preload("res://scripts/airport.gd")
 const Arrival := preload("res://scripts/arrival.gd")
 const Missions := preload("res://scripts/missions.gd")
 const Properties := preload("res://scripts/properties.gd")
+const Police := preload("res://scripts/police.gd")
+const Economy := preload("res://scripts/economy.gd")
 
-const MAP_VERSION := 3.0
+const MAP_VERSION := 4.0
 
 var city: City
 var gangs: Gangs
@@ -38,6 +40,7 @@ var gps: Gps
 var tuning: Tuning
 var missions: Missions
 var properties: Properties
+var police: Police
 var life: Life
 var airport: Airport
 var arrival: Arrival
@@ -112,6 +115,11 @@ func _ready() -> void:
 	airport = Airport.new()
 	airport.player = player
 	add_child(airport)
+	police = Police.new()
+	police.main = self
+	police.busted.connect(_busted)
+	add_child(police)
+	player.punched.connect(police.punch)
 
 	await get_tree().process_frame
 	hud = Hud.new()
@@ -193,9 +201,31 @@ func _end_story() -> void:
 
 
 func _respawn() -> void:
+	var fee := mini(int(menu.data.money), 100)
+	Economy.spend(menu.data, fee)
+	# Home if there is one, otherwise the hospital.
+	var home := properties.spawn_point()
+	_release(City.HOSPITAL_DOOR if home == City.SPAWN else home)
+	if fee > 0:
+		missions._announce("Você recebeu alta.  -R$ %d" % fee)
+	menu.save()
+
+
+func _busted() -> void:
+	var fine := mini(int(menu.data.money), 100 * police.stars())
+	Economy.spend(menu.data, fine)
+	_release(City.POLICE_DOOR)
+	camera_rig.yaw = PI / 2.0
+	missions._announce("PRESO!  Multa: R$ %d" % fine)
+	menu.save()
+
+
+## Back on your feet somewhere else: the mission is lost and the police forget.
+func _release(at: Vector3) -> void:
 	drive.reset()
 	missions.fail()
-	player.position = properties.spawn_point()
+	police.reset()
+	player.position = at
 	player.velocity = Vector3.ZERO
 	player.health = 100.0
 	_last_position = player.position
@@ -204,6 +234,10 @@ func _respawn() -> void:
 
 func set_playing(playing: bool) -> void:
 	gangs.process_mode = Node.PROCESS_MODE_INHERIT if playing else Node.PROCESS_MODE_DISABLED
+	if police:
+		police.process_mode = gangs.process_mode
+		if not playing:
+			audio.siren(0.0)
 	player.set_physics_process(playing and not player.seated)
 	if drive:
 		drive.active = playing
@@ -230,6 +264,7 @@ func capture(data: Dictionary) -> void:
 
 func restore(data: Dictionary) -> void:
 	drive.reset()
+	police.reset()
 	gps.cancel()
 	hud.banner = 0.0
 	# A car saved on the old streets could be inside a house now.

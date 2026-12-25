@@ -19,11 +19,13 @@ const Countryside := preload("res://scripts/countryside.gd")
 const Arrival := preload("res://scripts/arrival.gd")
 const Economy := preload("res://scripts/economy.gd")
 const Water := preload("res://scripts/water.gd")
+const Police := preload("res://scripts/police.gd")
 
 
 func _run() -> void:
 	Intro.enabled = false
 	Arrival.enabled = false
+	Police.enabled = false
 	# Never touch a real player's files.
 	Settings.path = "user://test_settings.cfg"
 	Save.folder = "user://test_saves"
@@ -89,6 +91,7 @@ func _run() -> void:
 	_test_economy(main)
 	await _test_water(main)
 	await _test_campaign(main)
+	await _test_police(main)
 	var Hud := load("res://scripts/hud.gd")
 	_check(Hud.clock(PI / 2.0) == "12:00" and Hud.clock(0.0) == "06:00", "HUD clock follows the sun")
 	print("FAILED: %d" % _failures if _failures else "ALL OK")
@@ -190,9 +193,10 @@ func _test_hills_and_gangs(main: Node) -> void:
 	for i in 3:
 		gangs.punch(first.body.position - Vector3(0, 0, 1), Vector3(0, 0, 1))
 	_check(first.health == 0, "three punches knock a member out")
+	menu.data.money = 250.0
 	player.take_damage(200.0)
-	_check(player.health == 100.0 and player.position.distance_to(Vector3(8.5, 0.2, 160)) < 0.1
-		and not gangs.any_hostile(), "a knocked out player returns to the start")
+	_check(player.health == 100.0 and player.position.distance_to(City.HOSPITAL_DOOR) < 0.1
+		and not gangs.any_hostile() and int(menu.data.money) == 150, "a knocked out player wakes at the hospital and pays")
 	await _frames(2)
 	_check(main.menu.screen == "died" and not main.menu.is_playing, "the knock-out screen shows")
 	main.menu.show_screen("home")
@@ -633,6 +637,94 @@ func _test_campaign(main: Node) -> void:
 	player.health = 30.0
 	await _interact(main)
 	_check(player.health == 100.0 and homes.spawn_point().distance_to(homes.gates.mare) < 1.0, "resting heals and sets the home")
+
+
+## Keeps a pedestrian standing where the test wants them.
+func _stand(person: Dictionary, at: Vector3) -> void:
+	person.flat = at
+	person.node.position = at
+	person.down = 0.0
+
+
+func _test_police(main: Node) -> void:
+	Police.enabled = true
+	main.menu.new_game(1)
+	await _frames(10)
+	var police = main.police
+	var player = main.player
+	var life = main.life
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.35
+	shape.height = 1.6
+	for door in [City.POLICE_DOOR, City.HOSPITAL_DOOR]:
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = shape
+		query.transform = Transform3D(Basis(), door + Vector3(0, 1.0, 0))
+		query.collision_mask = 1
+		_check(player.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty(), "the door at %s is clear" % door)
+	police.crime("roubo", Vector3(3, 0, -5000))
+	_check(police.stars() == 0, "a crime nobody saw is ignored")
+	player.position = Vector3(3.0, 0.2, 230.0)
+	main.menu.data.money = 500.0
+	await _frames(5)
+	police.reset()
+	_stand(life.people[0], player.position + Vector3(0, 0, 1.0))
+	_stand(life.people[1], player.position + Vector3(4, 0, 4))
+	police.punch(player.position, Vector3(0, 0, 1))
+	_check(life.people[0].down > 0.0, "a punch knocks a passer-by down")
+	_check(police.stars() == 1, "a witness gets the player wanted")
+	var closest := INF
+	var strayed := 0.0
+	var arrived := false
+	var waited := 0
+	while police.heat > 0 and waited < 3000:
+		waited += 1
+		await physics_frame
+		for unit in police.cars:
+			var grid := City.unbend(unit.at)
+			var off_x := absf(fposmod(grid.x + City.HALF + City.PITCH / 2.0, City.PITCH) - City.PITCH / 2.0)
+			var off_z := absf(fposmod(grid.y + City.HALF + City.PITCH / 2.0, City.PITCH) - City.PITCH / 2.0)
+			strayed = maxf(strayed, minf(off_x, off_z))
+			closest = minf(closest, unit.body.position.distance_to(player.position))
+		arrived = arrived or not police.officers.is_empty()
+	_check(closest < 16.0, "a patrol car drives to the player (%.1f m)" % closest)
+	_check(strayed < City.ROAD / 2.0 + 1.0, "police cars keep to the streets (%.1f m off the middle)" % strayed)
+	_check(arrived, "officers get out on foot")
+	_check(police.heat == 0 and player.position.distance_to(City.POLICE_DOOR) < 1.0 and int(main.menu.data.money) == 400,
+		"one star ends in an arrest and a fine (%.1f s)" % (waited / 60.0))
+	# Punching an officer is serious, and three punches floor one.
+	player.position = Vector3(3.0, 0.2, 230.0)
+	await _frames(5)
+	police.reset()
+	var officer: Dictionary = police.add_officer(player.position + Vector3(0, 0, 1.0))
+	for i in 3:
+		police.punch(player.position, Vector3(0, 0, 1))
+	_check(officer.health == 0 and officer.down > 0.0 and police.stars() >= 3, "hitting an officer raises the level (%d stars)" % police.stars())
+	# Far from everyone, the search is eventually called off.
+	police.reset()
+	police.heat = 3
+	police.last_seen = player.position
+	player.position = Vector3(40, 130, -650)
+	player.velocity = Vector3.ZERO
+	await _frames(1200)
+	_check(police.heat == 0, "getting away clears the stars")
+	# Running someone over, and a knock-out while wanted.
+	police.reset()
+	main.drive.restore({"model": City.CARS[0], "tune": {}, "x": 3.5, "y": 0.2, "z": 230.0, "yaw": 0.0})
+	player.position = Vector3(3.5, 0.3, 230.0)
+	main.drive.enter({"own": main.drive._cars[-1]})
+	_stand(life.people[2], main.drive.car.position + Vector3(0, 0, 2.6))
+	_stand(life.people[3], main.drive.car.position + Vector3(5, 0, 5))
+	main.drive.speed = 12.0
+	police._run_over()
+	_check(life.people[2].down > 0.0 and police.stars() >= 1, "running someone over is a crime")
+	main.drive.reset()
+	player.take_damage(200.0)
+	_check(police.heat == 0 and police.cars.is_empty() and police.officers.is_empty()
+		and player.position.distance_to(City.HOSPITAL_DOOR) < 0.1, "a knock-out ends the chase")
+	main.menu.show_screen("home")
+	main.menu.resume()
+	Police.enabled = false
 
 
 func _layout() -> void:

@@ -59,7 +59,14 @@ e texturas pequenas pintadas por `tools/make_textures.py`.
 
 ## Morro e gangues
 O Morro do Mirante fica ao norte e a praia ao sul. Duas gangues (Maré e Ladeira) revidam quando
-levam soco; três socos derrubam um membro. Sem vida, o jogador volta ao ponto inicial.
+levam soco; três socos derrubam um membro.
+
+## Polícia e procurado (`scripts/police.gd`)
+- Crime só conta se alguém viu: viatura ou policial por perto, ou um pedestre (soco, atropelamento, roubar carro do trânsito).
+- 1 a 5 estrelas. Mais estrelas trazem mais viaturas e policiais, mais rápidos. Com 1 ou 2 estrelas eles prendem; com 3 ou mais, batem.
+- Para escapar, fique fora da vista deles até as estrelas sumirem (elas piscam durante a busca). Pintar o carro na oficina também limpa.
+- Preso: multa e volta na **Delegacia**. Sem vida: taxa e volta em casa ou no **Hospital**. A missão em andamento falha.
+- Dirigindo há o botão **BUZINA** (tecla H), que espanta pedestres.
 
 ## Próximas etapas
 1. Validar no celular (FPS, controles, visual)

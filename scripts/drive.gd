@@ -1,6 +1,6 @@
 extends Node3D
 ## Entering, driving and leaving cars: parked ones, traffic and the ones the player left behind.
-# shortcut: arcade handling on two spheres, wheels do not spin or steer yet.
+# shortcut: arcade handling on two spheres, no suspension or visual damage yet.
 
 const City := preload("res://scripts/city.gd")
 const CarModel := preload("res://scripts/car_model.gd")
@@ -64,6 +64,9 @@ func _process(_delta: float) -> void:
 	if controls.consume_shop() and tuning:
 		tuning.open_shop()
 		return
+	if controls.consume_horn() and car and active:
+		main.audio.horn()
+		life.scare(car.position, 12.0)
 	if not active or not wanted or _entering > 0.0:
 		return
 	if car:
@@ -122,6 +125,9 @@ func enter(found: Dictionary) -> void:
 	_entering = 0.6
 	player.model.rotation.y = car.rotation.y + (PI if player._turned else 0.0)
 	player.seat(car)
+	if not found.has("own"):
+		# Someone is at the wheel of a passing car, so bystanders care too.
+		main.police.crime("roubo", car.position, found.has("traffic"))
 	main.camera_rig.follow(car)
 	controls.set_driving(true)
 	main.audio.engine(true)

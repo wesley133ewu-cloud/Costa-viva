@@ -18,6 +18,12 @@ const GAS := Vector2i(3, 8)
 const PARKING := Vector2i(3, 6)
 const GARAGE := Vector2i(7, 8)
 const GARAGE_CENTER := Vector3(96, 0, 160)
+const POLICE := Vector2i(6, 8)
+const HOSPITAL := Vector2i(4, 8)
+## Where people are let out: in front of each door.
+const POLICE_DOOR := Vector3(28.0, 0.2, 160.0)
+const HOSPITAL_DOOR := Vector3(-91.0, 0.2, 160.0)
+const CarModel := preload("res://scripts/car_model.gd")
 const COURTS: Array[Vector2i] = [Vector2i(2, 9), Vector2i(8, 2)]
 ## Elevated highway along one avenue, high enough to walk and drive under.
 const OVERPASS_X := 2.0 * PITCH
@@ -309,6 +315,12 @@ func _build_block(cell: Vector2i, center: Vector3) -> void:
 		_box("sidewalk", center + Vector3(0, CURB / 2, 0), Vector3(BLOCK, CURB, BLOCK), Color.WHITE, true)
 	if cell == GARAGE:
 		_build_garage(center)
+		return
+	if cell == POLICE:
+		_build_station(center)
+		return
+	if cell == HOSPITAL:
+		_build_hospital(center)
 		return
 	if residential:
 		var yard := "grass"
@@ -685,6 +697,56 @@ func _build_street_props(cell: Vector2i, center: Vector3) -> void:
 		_prop("dumpster", center + Vector3(edge - 1.4, CURB, -12), -PI / 2.0, 4.0, true)
 	if _rng.randf() < 0.45:
 		_car(Vector3(center.x + BLOCK / 2.0 + 1.3, 0, center.z + _rng.randf_range(-18, 18)), 0.0)
+
+
+## Police station facing the spawn, with patrol cars out front.
+func _build_station(center: Vector3) -> void:
+	var y := CURB
+	_floor("asphalt", center + Vector3(-13, y + 0.02, 0), Vector2(20, 44))
+	_xf = Transform3D(Basis(Vector3.UP, -PI / 2), center + Vector3(4, y, 0))
+	var front: float = _building("2Story_Wide_2Doors", 3.2, Color("c3d0dc")).y / 2.0
+	var blue := Color("1c3f8f")
+	_box("paint", Vector3(0, 3.6, front + 1.2), Vector3(9, 0.35, 2.6), blue)
+	for x in [-4.2, 4.2]:
+		_box("stucco", Vector3(x, 1.75, front + 2.3), Vector3(0.35, 3.5, 0.35), Color("e8e4d8"), true)
+	_box("paint", Vector3(0, 6.3, front + 0.08), Vector3(13, 1.3, 0.12), blue)
+	_label("DELEGACIA COSTA VIVA", Vector3(0, 6.3, front + 0.16), 0.014)
+	for x in [-7.2, 7.2]:
+		_box("lamp", Vector3(x, 4.2, front + 0.2), Vector3(0.35, 0.5, 0.25), Color("4f8fff"))
+	_xf = Transform3D.IDENTITY
+	for z in [-14.0, 14.0]:
+		_service_car(center + Vector3(-13, y, z), -PI / 2, "rally_sedan_quindim", blue, "POLÍCIA")
+	for z in [-21.0, 21.0]:
+		_palm(center + Vector3(-22, y, z))
+
+
+func _build_hospital(center: Vector3) -> void:
+	var y := CURB
+	_floor("asphalt", center + Vector3(13, y + 0.02, 0), Vector2(20, 44))
+	_xf = Transform3D(Basis(Vector3.UP, PI / 2), center + Vector3(-6, y, 0))
+	var front: float = _building("4Story_Center", 4.0, Color("ece9e2")).y / 2.0
+	var red := Color("a82a24")
+	_box("paint", Vector3(0, 3.4, front + 1.0), Vector3(8, 0.3, 2.2), red)
+	_box("paint", Vector3(0, 4.6, front + 0.08), Vector3(9.4, 1.1, 0.14), red)
+	_label("HOSPITAL COSTA VIVA", Vector3(0, 4.6, front + 0.18), 0.011)
+	_box("paint", Vector3(0, 17.5, front + 0.12), Vector3(2.8, 0.9, 0.15), red)
+	_box("paint", Vector3(0, 17.5, front + 0.13), Vector3(0.9, 2.8, 0.16), red)
+	for side in [-1.0, 1.0]:
+		_xf = Transform3D(Basis(Vector3.UP, PI / 2), center + Vector3(-7, y, side * 10.0))
+		_building("2Story_Wide", 2.6, Color("dfe3e6"))
+	_xf = Transform3D.IDENTITY
+	_service_car(center + Vector3(13, y, -14), PI / 2, "rally_suv_pamonha", red, "AMBULÂNCIA")
+	for z in [-21.0, 8.0, 21.0]:
+		_palm(center + Vector3(22, y, z))
+
+
+func _service_car(at: Vector3, yaw: float, car: String, band: Color, text: String) -> void:
+	var node := CarModel.service(car, band, text)
+	node.position = at
+	node.rotation.y = yaw
+	_chunk.add_child(node)
+	var size: Vector3 = node.get_meta("size")
+	_add_collider(Transform3D(Basis(Vector3.UP, yaw), at + Vector3(0, size.y / 2.0, 0)), size)
 
 
 static func in_garage(at: Vector3) -> bool:

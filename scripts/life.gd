@@ -22,6 +22,7 @@ var cars: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
 var time := 0.0
 var night := false
+var blockers: Array[Node3D] = [] # Other cars the traffic waits behind.
 var _lamps: Array[StandardMaterial3D] = []
 
 
@@ -47,7 +48,7 @@ func _ready() -> void:
 		add_child(model)
 		people.append({"node": model, "way": Vector3.FORWARD, "speed": _rng.randf_range(1.1, 1.7),
 			"animation": model.find_children("*", "AnimationPlayer", true, false)[0], "clip": built.clips.walk,
-			"run": built.clips.get("run", built.clips.walk), "idle": built.clips.idle, "panic": 0.0})
+			"run": built.clips.get("run", built.clips.walk), "idle": built.clips.idle, "panic": 0.0, "down": 0.0})
 	template.free()
 	for i in CARS:
 		var body := AnimatableBody3D.new()
@@ -87,6 +88,21 @@ func scare(origin: Vector3, radius := 14.0) -> void:
 			if person.way.dot(node.position - origin) < 0.0:
 				person.way = -person.way
 			person.panic = 4.0
+
+
+## A punch or a bumper: whoever is in reach goes down, and later gets up and runs.
+func knock(origin: Vector3, forward: Vector3, reach: float) -> bool:
+	for person in people:
+		var offset: Vector3 = person.node.position - origin
+		if person.down > 0.0 or offset.length() > reach or absf(offset.y) > 1.5:
+			continue
+		if offset.length() > 0.5 and forward.dot(offset.normalized()) < 0.4:
+			continue
+		person.down = 7.0
+		person.animation.active = true
+		person.animation.play("Death01", 0.1)
+		return true
+	return false
 
 
 ## Two headlamps and two tail lamps, drawn only at night.
@@ -149,6 +165,10 @@ func _physics_process(delta: float) -> void:
 	for i in PEOPLE:
 		var person := people[i]
 		var node: Node3D = person.node
+		if person.down > 0.0:
+			person.down -= delta
+			person.panic = 4.0
+			continue
 		person.panic = maxf(person.panic - delta, 0.0)
 		var scared: bool = person.panic > 0.0
 		var next: Vector3 = person.flat + person.way * person.speed * (2.8 if scared else 1.0) * delta
@@ -281,6 +301,9 @@ func _blocked(index: int) -> bool:
 	var way := Vector3(node.basis.z.x, 0, node.basis.z.z).normalized()
 	if _ahead(at, way, player.position, 8.0):
 		return true
+	for blocker in blockers:
+		if _ahead(at, way, blocker.position, 7.0) and way.dot(blocker.basis.z) > 0.7:
+			return true
 	for i in cars.size():
 		var other: Node3D = cars[i].node
 		if i != index and _ahead(at, way, other.position, 7.0) and (way.dot(other.basis.z) > 0.7 or i < index):

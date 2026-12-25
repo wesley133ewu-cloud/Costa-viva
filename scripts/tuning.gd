@@ -152,6 +152,9 @@ func close() -> void:
 		return
 	_leave()
 	if total > 0:
+		if main.police.heat > 0:
+			main.police.reset()
+			main.missions._announce("Carro de cara nova: a polícia perdeu você.")
 		main.missions.tuned()
 	main.menu.save()
 

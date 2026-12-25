@@ -21,6 +21,7 @@ var _can_shop := false
 var _can_use := false
 var _holds := {} # finger -> driving button held by it
 var _action := false
+var _horn := false
 var _action_label := ""
 
 
@@ -99,6 +100,16 @@ func consume_action() -> bool:
 	return action
 
 
+func consume_horn() -> bool:
+	var horn := _horn or Input.is_action_just_pressed("horn")
+	_horn = false
+	return horn
+
+
+func _horn_center() -> Vector2:
+	return Vector2(size.x - 310, size.y - 280)
+
+
 func _action_center() -> Vector2:
 	return Vector2(size.x - 250, size.y * 0.4)
 
@@ -129,6 +140,7 @@ func set_active(active: bool) -> void:
 	_holds.clear()
 	_use = false
 	_action = false
+	_horn = false
 	_release(_stick_finger)
 	_release(_look_finger)
 	_jump = false
@@ -177,6 +189,8 @@ func _press(finger: int, at: Vector2) -> void:
 		_use = true
 	elif _can_shop and at.distance_to(_shop_center()) <= BUTTON_RADIUS:
 		_shop = true
+	elif driving and at.distance_to(_horn_center()) <= BUTTON_RADIUS:
+		_horn = true
 	elif driving:
 		var buttons := _drive_buttons()
 		for name in buttons:
@@ -224,6 +238,7 @@ func _draw() -> void:
 	if _can_shop:
 		_draw_button(_shop_center(), "TUNING", true)
 	if driving:
+		_draw_button(_horn_center(), Settings.t("BUZINA"), false)
 		var labels := {"left": "<", "right": ">", "gas": "ACELERAR", "brake": "FREIO/RÉ"}
 		var buttons := _drive_buttons()
 		for name in buttons:

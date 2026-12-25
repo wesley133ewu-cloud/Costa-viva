@@ -11,6 +11,8 @@ var _step := AudioStreamPlayer.new()
 var _crash := AudioStreamPlayer.new()
 var _ambience := AudioStreamPlayer.new()
 var _scene := AudioStreamPlayer.new()
+var _siren := AudioStreamPlayer.new()
+var _horn := AudioStreamPlayer.new()
 var _theme: AudioStreamWAV
 
 
@@ -31,7 +33,7 @@ func _ready() -> void:
 	_engine.stream = _engine_loop()
 	_engine.volume_db = -12.0
 	add_child(_engine)
-	for player in [_step, _crash, _ambience]:
+	for player in [_step, _crash, _ambience, _siren, _horn]:
 		player.bus = "SFX"
 		add_child(player)
 	_step.stream = _thud()
@@ -39,8 +41,34 @@ func _ready() -> void:
 	_crash.stream = impact()
 	_crash.volume_db = -4.0
 	_ambience.stream = coast_loop()
+	_siren.stream = _looped(_tones([650.0, 850.0], 0.4, 5000.0), int(RATE * 0.4) * 2)
+	_horn.stream = _tones([415.0, 415.0], 0.18, 9000.0)
 	_scene.bus = "Music"
 	add_child(_scene)
+
+
+## `level` 0 silences it; otherwise it gets louder as the nearest police car closes in.
+func siren(level: float) -> void:
+	if level > 0.0:
+		_siren.volume_db = linear_to_db(level) - 6.0
+	if (level > 0.0) != _siren.playing:
+		_siren.playing = level > 0.0
+
+
+func horn() -> void:
+	_horn.play()
+
+
+## Plain notes one after the other. Each lasts a whole number of cycles, so loops do not click.
+func _tones(notes: Array, length: float, volume: float) -> AudioStreamWAV:
+	var count := int(RATE * length)
+	var data := PackedByteArray()
+	data.resize(count * notes.size() * 2)
+	for n in notes.size():
+		for i in count:
+			var phase: float = TAU * notes[n] * i / RATE
+			data.encode_s16((n * count + i) * 2, int((sin(phase) + 0.35 * sin(phase * 3.0)) * volume))
+	return _wav(data, RATE)
 
 
 func footstep() -> void:

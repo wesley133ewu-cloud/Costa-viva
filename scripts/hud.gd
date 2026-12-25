@@ -111,8 +111,13 @@ func _draw() -> void:
 		_text(Vector2(size.x / 2.0, size.y - 40), _district, 40, Color(0.93, 0.9, 0.78, alpha), false, true)
 	if main.gps.active:
 		_text(Vector2(26, RADIUS * 2 + 92), "%s  %d m" % [main.gps.label, int(main.gps.distance)], 24, main.gps.COLOR)
+	var wanted: int = main.police.stars()
+	# Blinks while the police are still looking.
+	if wanted > 0 and (main.police.unseen == 0.0 or fmod(main.police.unseen, 0.8) < 0.5):
+		for i in 5:
+			_star(Vector2(right - 176 + i * 40, 232), 17.0, Color("f4c430") if i < wanted else Color(0, 0, 0, 0.45))
 	if main.drive.car:
-		_text(Vector2(right, 246), "%d km/h" % int(absf(main.drive.speed) * 3.6), 40, Color("f4e7cd"), true)
+		_text(Vector2(right, 294 if wanted > 0 else 246), "%d km/h" % int(absf(main.drive.speed) * 3.6), 40, Color("f4e7cd"), true)
 	_text(Vector2(26, RADIUS * 2 + 62), "%d FPS" % Engine.get_frames_per_second(), 16, Color("f1eee2"))
 
 
@@ -125,6 +130,15 @@ func _text(at: Vector2, text: String, font_size: int, color: Color, align_right 
 		at.x -= width / 2.0
 	draw_string_outline(_font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, font_size / 4, Color(0, 0, 0, color.a))
 	draw_string(_font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+
+
+func _star(at: Vector2, radius: float, color: Color) -> void:
+	var points := PackedVector2Array()
+	for n in 10:
+		points.append(at + Vector2.from_angle(n * PI / 5.0 - PI / 2.0) * (radius if n % 2 == 0 else radius * 0.45))
+	draw_colored_polygon(points, color)
+	points.append(points[0])
+	draw_polyline(points, Color.BLACK, 3.0, true)
 
 
 ## Turns with the camera: streets, people from gangs, traffic and north.
@@ -173,6 +187,10 @@ func _draw_radar(centre: Vector2) -> void:
 		_dot(centre, here, yaw, car.node.position, Color("e8e4d8"), 3.0)
 	for member in gangs.members:
 		_dot(centre, here, yaw, member.body.position, Color("d63a32") if member.hostile else Color("e8c23a"), 4.0)
+	for unit in main.police.cars:
+		_dot(centre, here, yaw, unit.body.position, Color("2f6fff"), 4.5)
+	for officer in main.police.officers:
+		_dot(centre, here, yaw, officer.body.position, Color("8fb7ff"), 3.5)
 	draw_arc(centre, RADIUS + 4, 0, TAU, 72, Color.BLACK, 10.0, true)
 	# The player arrow points where the camera looks.
 	var arrow := PackedVector2Array([centre + Vector2(0, -11), centre + Vector2(8, 9), centre + Vector2(0, 4), centre + Vector2(-8, 9)])

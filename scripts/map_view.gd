@@ -27,6 +27,8 @@ func places() -> Array:
 	var list := [
 		{"name": "Oficina", "at": Vector2(City.GARAGE_CENTER.x, City.GARAGE_CENTER.z), "color": Art.ORANGE},
 		{"name": "Posto", "at": cell.call(City.GAS), "color": Color("e0352b")},
+		{"name": "Delegacia", "at": cell.call(City.POLICE), "color": Color("2f6fff")},
+		{"name": "Hospital", "at": cell.call(City.HOSPITAL), "color": Color("ffffff")},
 		{"name": "Estacionamento", "at": cell.call(City.PARKING), "color": Color("3a7fe0")},
 		{"name": "Praça", "at": cell.call(City.PARK), "color": Color("3cb04a")},
 		{"name": "Estádio", "at": Vector2(City.STADIUM.x, City.STADIUM.z), "color": Color("d8d0bc")},
