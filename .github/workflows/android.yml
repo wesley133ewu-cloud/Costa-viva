@@ -37,9 +37,15 @@ jobs:
           mv /tmp/tpl/templates/* $dest/
           rm godot.zip templates.tpz
 
+      # The same key on every build, so a new APK installs over the old one and keeps the saves.
+      - uses: actions/cache@v4
+        with:
+          path: /tmp/debug.keystore
+          key: debug-keystore-v1
+
       - name: Configure Android export
         run: |
-          keytool -genkeypair -keystore /tmp/debug.keystore -alias androiddebugkey \
+          test -f /tmp/debug.keystore || keytool -genkeypair -keystore /tmp/debug.keystore -alias androiddebugkey \
             -storepass android -keypass android -keyalg RSA -validity 10000 -dname "CN=Android Debug"
           mkdir -p $HOME/.config/godot
           cat > $HOME/.config/godot/editor_settings-$GODOT_VERSION.tres <<CFG
@@ -69,9 +75,10 @@ jobs:
 
       - name: Publish download link
         continue-on-error: true
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/menu-opcoes-salvamento'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref == 'refs/heads/main' && 'teste' || 'teste-novo' }}
         run: |
-          gh release view teste >/dev/null 2>&1 || gh release create teste --prerelease --title "APK de teste" --notes "Último APK gerado."
-          gh release upload teste costa-viva.apk --clobber
+          gh release view $TAG >/dev/null 2>&1 || gh release create $TAG --prerelease --target $GITHUB_SHA --title "APK de teste ($TAG)" --notes "Último APK gerado."
+          gh release upload $TAG costa-viva.apk --clobber
