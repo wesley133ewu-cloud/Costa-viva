@@ -80,6 +80,9 @@ func _draw_story(delta: float) -> void:
 		if missions.left > 0.0:
 			note += "  %d s" % ceili(missions.left)
 		_line(size.y * 0.26, "%s %s" % [Settings.t("Objetivo:"), Settings.t(note)], 24, Color("ffd66b"))
+		var bonus: Dictionary = missions.current.get("bonus", {})
+		if not bonus.is_empty():
+			_line(size.y * 0.26 + 26, "Opcional: %s (+R$ %d)" % [bonus.text, bonus.reward], 17, Color("cfc8b4"))
 
 
 func _line(y: float, text: String, font_size: int, color: Color) -> void:

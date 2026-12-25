@@ -6,9 +6,12 @@ const City := preload("res://scripts/city.gd")
 const Countryside := preload("res://scripts/countryside.gd")
 const Economy := preload("res://scripts/economy.gd")
 const Cutscene := preload("res://scripts/cutscene.gd")
+const Actors := preload("res://scripts/mission_actors.gd")
 const Hero := preload("res://scripts/hero_model.gd")
 const CAMPAIGN := [preload("res://scripts/campaign/m1.gd"), preload("res://scripts/campaign/m2.gd"),
-	preload("res://scripts/campaign/m3.gd"), preload("res://scripts/campaign/m4.gd"), preload("res://scripts/campaign/m5.gd")]
+	preload("res://scripts/campaign/m3.gd"), preload("res://scripts/campaign/m4.gd"), preload("res://scripts/campaign/m5.gd"),
+	preload("res://scripts/campaign/m6.gd"), preload("res://scripts/campaign/m7.gd"), preload("res://scripts/campaign/m8.gd"),
+	preload("res://scripts/campaign/m9.gd"), preload("res://scripts/campaign/m10.gd"), preload("res://scripts/campaign/m11.gd")]
 const JOBS := preload("res://scripts/campaign/jobs.gd").JOBS
 ## Name, spot, clothes and build. They share the protagonist's body until there are other models.
 const PEOPLE := {
@@ -17,6 +20,7 @@ const PEOPLE := {
 	"duarte": ["Duarte", Vector2(406, 20), preload("res://assets/characters/hero/npc_duarte.png"), Vector3(1.12, 1.03, 1.12)],
 	"ze": ["Zé", Vector2(-850, 72), preload("res://assets/characters/hero/npc_ze.png"), Vector3(1.08, 0.94, 1.08)],
 	"beto": ["Beto", Vector2(90, 150), preload("res://assets/characters/hero/npc_beto.png"), Vector3(1.1, 0.98, 1.1)],
+	"viana": ["Viana", Vector2(272, -128), preload("res://assets/characters/hero/npc_viana.png"), Vector3(1.04, 1.04, 1.04)],
 }
 const REACH := 3.2
 
@@ -28,6 +32,10 @@ var notice := ""
 var notice_time := 0.0
 var scene: Cutscene
 var npcs := {}
+var actors: Actors
+var _elapsed := 0.0 # Time and crimes of this mission, for its optional goal.
+var _crimes := 0
+var _retarget := 0.0
 var _marker := MeshInstance3D.new()
 var _placed := false
 var _quiet := 0.0 # The key that closed a scene must not open the next one.
@@ -54,6 +62,9 @@ func _ready() -> void:
 	template.free()
 	_marker.visible = false
 	add_child(_marker)
+	actors = Actors.new()
+	actors.main = main
+	add_child(actors)
 
 
 ## A small gem over someone to talk to, a low ring on a place to reach.
@@ -87,11 +98,12 @@ func spot(at: Variant) -> Vector2:
 	return City.bend(PEOPLE[at][1] if at is String else at)
 
 
-## The walkable surface under a flat position.
-func ground(at: Vector2) -> Vector3:
+## The walkable surface under a flat position, ignoring the bodies in `skip`.
+func ground(at: Vector2, skip: Array[RID] = []) -> Vector3:
 	var grid := City.unbend(at)
 	var guess := City.relief(grid.x, grid.y) + Countryside.height(at.x, at.y)
 	var ray := PhysicsRayQueryParameters3D.create(Vector3(at.x, guess + 2.5, at.y), Vector3(at.x, guess - 3.0, at.y), 1)
+	ray.exclude = skip
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 	return hit.position if hit else Vector3(at.x, guess, at.y)
 
@@ -128,9 +140,12 @@ func restore() -> void:
 	notice_time = 0.0
 	step = 0
 	left = 0.0
+	actors.clear()
 	if not current.is_empty():
 		step = clampi(int(data.step), 0, current.steps.size() - 1)
+		_reset_goals()
 		_begin_step()
+	_casting()
 
 
 func start(id: String, with_scene := true) -> void:
@@ -140,6 +155,8 @@ func start(id: String, with_scene := true) -> void:
 	step = 0
 	left = 0.0
 	var mission := current
+	_reset_goals()
+	_casting()
 	var begin := func():
 		if current == mission:
 			_announce(mission.name)
@@ -168,6 +185,33 @@ func play(shots: Array, partner: String, after: Callable) -> void:
 	add_child(scene)
 
 
+## Who is around: Nando is held at the port between the raid and his rescue,
+## and the villain only shows up for the showdown.
+func _casting() -> void:
+	var done: Array = main.menu.data.done
+	var held := "m7" in done and not "m8" in done
+	npcs.nando.visible = not held or actors.follower == npcs.nando or task().get("npc", "") == "nando"
+	npcs.viana.visible = current.get("id", "") == "m11"
+
+
+func _reset_goals() -> void:
+	_elapsed = 0.0
+	_crimes = main.police.crimes
+
+
+## The optional goal of a mission: quick, unhurt or without crimes.
+func bonus_met() -> bool:
+	var bonus: Dictionary = current.get("bonus", {})
+	match bonus.get("kind"):
+		"rapido":
+			return _elapsed <= bonus.value
+		"inteiro":
+			return main.player.health >= bonus.value
+		"limpo":
+			return main.police.crimes == _crimes
+	return false
+
+
 func task() -> Dictionary:
 	return {} if current.is_empty() else current.steps[step]
 
@@ -179,6 +223,13 @@ func objective() -> String:
 ## Flat position of the current objective, or null.
 func target() -> Variant:
 	var now := task()
+	var moving: Variant = actors.target()
+	if moving != null:
+		return moving
+	if now.get("here", false):
+		return Vector2(npcs[now.npc].position.x, npcs[now.npc].position.z)
+	if now.get("do") == "escort":
+		return spot(now.at)
 	if now.has("npc"):
 		return spot(now.npc)
 	if now.has("at"):
@@ -192,9 +243,14 @@ func _begin_step() -> void:
 		left = now.limit
 	elif not now.get("keep", false):
 		left = 0.0
+	actors.begin(now)
+	# The villain stands beside the car that was just stopped.
+	if now.get("here", false) and actors.last_stop != Vector3.ZERO:
+		npcs[now.npc].position = ground(Vector2(actors.last_stop.x + 2.5, actors.last_stop.z))
 	var at: Variant = target()
 	if at != null:
 		main.gps.set_target(at, current.name)
+	_casting()
 
 
 func _store() -> void:
@@ -215,6 +271,7 @@ func advance() -> void:
 		return
 	var data: Dictionary = main.menu.data
 	var id: String = current.id
+	var finished := current
 	var reward: int = current.reward
 	if current.get("job", false):
 		data.jobs[id] = float(data.jobs.get(id, 0.0)) + 1.0
@@ -222,24 +279,29 @@ func advance() -> void:
 		reward = 0
 	else:
 		data.done.append(id)
-	Economy.earn(data, reward)
-	_announce("%s concluída  +R$ %d" % [current.name, reward])
+	var extra: int = current.bonus.reward if reward > 0 and bonus_met() else 0
+	Economy.earn(data, reward + extra)
+	_announce("%s concluída  +R$ %d%s" % [current.name, reward + extra, "  (com bônus)" if extra > 0 else ""])
 	_end()
+	if finished.has("outro"):
+		play(finished.outro, finished.get("outro_with", ""), func(): pass)
 
 
-func fail() -> void:
+func fail(reason := "") -> void:
 	if current.is_empty():
 		return
-	_announce("%s falhou" % current.name)
+	_announce("%s falhou. %s" % [current.name, reason])
 	_end()
 
 
 func _end() -> void:
+	actors.clear()
 	current = {}
 	step = 0
 	left = 0.0
 	main.gps.cancel()
 	_store()
+	_casting()
 
 
 ## The car was customized and paid for.
@@ -260,10 +322,10 @@ func _offer() -> Dictionary:
 		return {}
 	var here := Vector2(player.position.x, player.position.z)
 	var now := task()
-	if now.get("do") == "talk" and here.distance_to(spot(now.npc)) < REACH:
+	if now.get("do") == "talk" and here.distance_to(Vector2(npcs[now.npc].position.x, npcs[now.npc].position.z)) < REACH:
 		return {"label": "FALAR", "action": func(): play(now.scene, now.npc, advance)}
 	if now.get("do") == "use" and here.distance_to(spot(now.at)) < REACH + 1.0:
-		return {"label": now.label, "action": advance}
+		return {"label": now.label, "action": func(): play(now.scene, "", advance) if now.has("scene") else advance.call()}
 	for mission in available():
 		if here.distance_to(spot(mission.start)) < REACH:
 			return {"label": "TRABALHO" if mission.get("job", false) else "MISSÃO", "action": start.bind(mission.id)}
@@ -276,7 +338,8 @@ func _process(delta: float) -> void:
 	if not _placed and Engine.get_physics_frames() > 2:
 		_placed = true
 		for id in npcs:
-			npcs[id].position = ground(spot(id))
+			if actors.follower != npcs[id] and not (task().get("here", false) and task().npc == id and actors.last_stop != Vector3.ZERO):
+				npcs[id].position = ground(spot(id))
 	# The menu still counts as playing during scenes.
 	if not main.menu.is_playing or scene != null or is_instance_valid(main.arrival):
 		# Scenes and menus are filmed without it.
@@ -285,10 +348,11 @@ func _process(delta: float) -> void:
 	notice_time = maxf(notice_time - delta, 0.0)
 	var player: CharacterBody3D = main.player
 	var here := Vector2(player.position.x, player.position.z)
+	_elapsed += delta
 	if left > 0.0:
 		left -= delta
 		if left <= 0.0:
-			fail()
+			fail("O tempo acabou.")
 	var now := task()
 	var reached := false
 	match now.get("do"):
@@ -301,6 +365,17 @@ func _process(delta: float) -> void:
 				and (main.drive.car != null or not now.get("car", false))
 	if reached:
 		advance()
+	else:
+		var result := actors.check(delta)
+		if result == "done":
+			advance()
+		elif result != "":
+			fail(result)
+	_retarget -= delta
+	# A moving target needs a fresh route now and then.
+	if _retarget <= 0.0 and actors.target() != null:
+		_retarget = 1.0
+		main.gps.set_target(actors.target(), current.name)
 	_place_marker(delta)
 	_quiet -= delta
 	var offer: Dictionary = {} if _quiet > 0.0 else _offer()
@@ -314,10 +389,13 @@ func _place_marker(delta: float) -> void:
 	_marker.visible = at != null
 	if at == null:
 		return
-	var person: bool = task().has("npc")
+	var chased: bool = actors.runner != null and not (task().do == "race" and actors.started)
+	var person: bool = chased or (task().has("npc") and task().do != "escort")
 	var key := "%s %s" % [at, person]
 	if _marker.get_meta("key", "") != key:
 		_marker.set_meta("key", key)
 		_marker.mesh = _marker_mesh(person)
 		_marker.position = ground(at) + Vector3(0, 2.5 if person else 0.35, 0)
+	if chased:
+		_marker.position = actors.runner.position + Vector3(0, 2.6, 0)
 	_marker.rotate_y(delta * 2.0)

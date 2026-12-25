@@ -544,7 +544,95 @@ func _interact(main: Node) -> void:
 		await _frames(3)
 
 
-## Plays the five missions and a side job from start to finish, teleporting between objectives.
+## A car of the player's own right where they stand.
+func _drive_here(main: Node) -> void:
+	if main.drive.car:
+		return
+	var at: Vector3 = main.player.position
+	main.drive.restore({"model": City.CARS[0], "tune": {}, "x": at.x, "y": at.y + 0.2, "z": at.z + 2.0, "yaw": 0.0})
+	main.drive.enter({"own": main.drive._cars[-1]})
+
+
+## Holds the player's car in place each frame until the step changes.
+func _chase(main: Node, place: Callable, speed := 0.0, limit := 6000) -> void:
+	var missions = main.missions
+	var mission: Dictionary = missions.current
+	var step: int = missions.step
+	_drive_here(main)
+	var frames := 0
+	while missions.current == mission and missions.step == step and frames < limit:
+		frames += 1
+		var runner: Node3D = missions.actors.runner
+		main.drive.car.position = place.call(runner)
+		main.drive.car.rotation.y = runner.rotation.y
+		main.drive.speed = speed
+		main.player.position = main.drive.car.position
+		await physics_frame
+
+
+## The step types of the later chapters.
+func _play_action(main: Node, now: Dictionary) -> void:
+	var missions = main.missions
+	var player = main.player
+	var actors = missions.actors
+	match now.do:
+		"tail":
+			await _chase(main, func(runner): return runner.position - runner.basis.z * 25.0 + Vector3(0, 0.3, 0))
+		"ram":
+			await _chase(main, func(runner): return runner.position - runner.basis.z * 4.0 + Vector3(0, 0.3, 0), 9.0)
+			_check(actors.last_stop != Vector3.ZERO, "three hits stop the car")
+		"race":
+			var line_up := func(runner: Node3D) -> Vector3:
+				if actors.started:
+					return missions.ground(missions.spot(now.route[actors.gate])) + Vector3(0, 0.3, 0)
+				return runner.position + Vector3(6, 0.3, 0)
+			await _chase(main, line_up)
+		"fight":
+			if main.drive.car:
+				main.drive.leave()
+			player.position = missions.ground(missions.spot(now.at)) + Vector3(2.0, 0.3, 0)
+			player.health = 100.0
+			await _frames(90)
+			var squad: Array = actors.goons
+			_check(squad.size() == now.count and squad.all(func(g): return absf(g.body.position.y - player.position.y) < 2.0), "the %d goons stand on the ground" % now.count)
+			_check(player.health < 100.0, "the goons attack")
+			player.health = 100.0
+			# Punch from inside each one, so a crowd cannot take the hit for another.
+			for goon in squad:
+				for i in 2:
+					main.gangs.punch(goon.body.position, Vector3(0, 0, 1))
+			await _frames(5)
+			_check(actors.goons.is_empty() or actors.step != now, "beating them ends the fight")
+		"sneak":
+			if main.drive.car:
+				main.drive.leave()
+			player.position = missions.ground(missions.spot(Vector2(410, 109))) + Vector3(0, 0.3, 0)
+			await _frames(30)
+			var guard: Dictionary = actors.guards[0]
+			var ahead: Vector3 = guard.node.basis.z
+			player.position = guard.node.position + ahead * 4.0
+			var seen: bool = actors._watch(guard, 0.0)
+			player.position = guard.node.position - ahead * 5.0
+			var unseen: bool = not actors._watch(guard, 0.0)
+			_check(seen and unseen, "a guard sees ahead and not behind")
+			for other in actors.guards:
+				other.node.position.y -= 50.0
+			player.position = missions.ground(missions.spot(now.at)) + Vector3(0, 0.3, 0)
+		"escort":
+			var friend: Node3D = actors.follower
+			player.position = friend.position + Vector3(0, 0.3, 6.0)
+			var gap: float = friend.position.distance_to(player.position)
+			await _frames(60)
+			_check(friend.position.distance_to(player.position) < gap - 2.0, "the friend follows")
+			_drive_here(main)
+			main.drive.car.position = missions.ground(missions.spot(now.at)) + Vector3(0, 0.3, 0)
+			player.position = main.drive.car.position
+			await _frames(5)
+			_check(missions.task() == now and main.police.heat > 0, "no arriving with the police behind")
+			main.police.heat = 0
+
+
+## Plays the whole campaign and a side job from start to finish, teleporting between objectives.
 func _test_campaign(main: Node) -> void:
 	main.menu.new_game(2)
 	await _frames(10)
@@ -564,10 +652,12 @@ func _test_campaign(main: Node) -> void:
 	for script in missions.CAMPAIGN:
 		var mission: Dictionary = script.MISSION
 		var start: Vector2 = missions.spot(mission.start)
+		var extra: int = mission.get("bonus", {}).get("reward", 0)
 		main.drive.reset()
 		player.position = missions.ground(start) + Vector3(0.8, 0.2, 0.8)
 		await _interact(main)
 		_check(missions.current == mission, "%s starts at its marker" % mission.id)
+		player.health = 100.0
 		var guard := 0
 		while missions.current == mission and guard < 20:
 			guard += 1
@@ -592,9 +682,15 @@ func _test_campaign(main: Node) -> void:
 					if main.drive.car:
 						main.drive.leave()
 					var at: Vector2 = missions.spot(now.get("npc", now.get("at")))
+					if now.get("here", false):
+						var villain: Node3D = missions.npcs[now.npc]
+						_check(villain.visible and villain.position.distance_to(missions.actors.last_stop) < 4.0, "the villain stands by his stopped car")
+						at = Vector2(villain.position.x, villain.position.z)
 					player.position = missions.ground(at) + Vector3(1.0, 0.2, 1.0)
 					await _interact(main)
 					continue
+				"tail", "ram", "race", "fight", "sneak", "escort":
+					await _play_action(main, now)
 				"tune":
 					if main.drive.car == null:
 						main.drive.restore({"model": City.CARS[0], "tune": {}, "x": City.GARAGE_CENTER.x, "y": 0.3, "z": City.GARAGE_CENTER.z, "yaw": 0.0})
@@ -610,8 +706,18 @@ func _test_campaign(main: Node) -> void:
 					_check(int(main.menu.data.money) == money - 60, "the garage charges for the part")
 					total -= 60
 			await _frames(5)
-		total += mission.reward
-		_check(mission.id in main.menu.data.done and int(main.menu.data.money) == total, "%s pays once (R$ %d)" % [mission.id, int(main.menu.data.money)])
+		var paid := int(main.menu.data.money) - total
+		_check(mission.id in main.menu.data.done and (paid == mission.reward or paid == mission.reward + extra),
+			"%s pays once (R$ %d)" % [mission.id, int(main.menu.data.money)])
+		total = int(main.menu.data.money)
+		if mission.id == "m7":
+			_check(not missions.npcs.nando.visible, "Nando is gone until rescued")
+		if mission.has("outro"):
+			_check(missions.scene != null, "the story closes with a last scene")
+			missions.scene.finish()
+			await _frames(5)
+	_check(not missions.npcs.viana.visible and missions.npcs.nando.visible, "the cast is back to normal")
+	_check(missions.available().size() > 0, "side jobs stay after the ending")
 	# A timed job fails when the clock runs out, and pays nothing.
 	main.drive.reset()
 	missions.start("entrega", false)
@@ -624,7 +730,7 @@ func _test_campaign(main: Node) -> void:
 	_check(missions.current.is_empty() and int(main.menu.data.money) == total, "running out of time fails the job")
 	main.menu.load_slot(2)
 	await _frames(5)
-	_check(main.menu.data.done.size() == 5 and int(main.menu.data.money) == total, "progress and money are kept")
+	_check(main.menu.data.done.size() == missions.CAMPAIGN.size() and int(main.menu.data.money) == total, "progress and money are kept")
 	# Buying a house and resting in it.
 	var homes = main.properties
 	main.menu.data.money = 1600.0

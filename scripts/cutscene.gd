@@ -1,6 +1,7 @@
 extends Node
 ## Reusable in-world scene: letterbox, moving camera, two actors that talk, subtitles, music, skip.
-## A shot is {who, line} or {pan: [from, to, look], line}.
+## A shot is {who, line}, {pan: [from, to, look], line} or a chapter card {title, line}.
+## Talking shots also take "close", "zoom", "walk" (the partner walks up) and "anim" (a gesture).
 
 signal finished
 
@@ -18,6 +19,7 @@ var _length := 0.0
 var _camera := Camera3D.new()
 var _screen := Control.new()
 var _done := false
+var _mark := Vector3.ZERO # Where the partner ends up after walking in.
 
 
 func _ready() -> void:
@@ -66,6 +68,7 @@ func _stage() -> void:
 	hero.position = partner.position + away * 1.8 + Vector3(0, 0.05, 0)
 	hero.model.rotation.y = atan2(-away.x, -away.z) + (PI if hero._turned else 0.0)
 	partner.rotation.y = atan2(away.x, away.z)
+	_mark = partner.position
 
 
 func _talk(animation: AnimationPlayer, talking: bool) -> void:
@@ -80,6 +83,8 @@ func _next() -> void:
 		finish()
 		return
 	_time = 0.0
+	if partner:
+		partner.position = _mark
 	var shot: Dictionary = shots[_index]
 	# Aerial shots need the far blocks drawn.
 	if shot.has("pan"):
@@ -88,12 +93,23 @@ func _next() -> void:
 	_length = maxf(3.0, String(shot.line).length() * 0.075)
 	_talk(main.player.model_animation_player, shot.get("who") == HERO)
 	if partner:
-		_talk(partner.find_children("*", "AnimationPlayer", true, false)[0], shot.get("who") == partner_name)
+		_talk(_partner_animation(), shot.get("who") == partner_name)
+	if shot.has("anim"):
+		var actor: AnimationPlayer = _partner_animation() if partner and shot.get("who") == partner_name else main.player.model_animation_player
+		if actor.has_animation(shot.anim):
+			actor.play(shot.anim, 0.2)
 	_frame()
+
+
+func _partner_animation() -> AnimationPlayer:
+	return partner.find_children("*", "AnimationPlayer", true, false)[0]
 
 
 func _frame() -> void:
 	var shot: Dictionary = shots[_index]
+	_camera.fov = 75.0
+	if shot.has("title"):
+		return
 	if shot.has("pan"):
 		var pan: Array = shot.pan
 		_camera.position = (pan[0] as Vector3).lerp(pan[1], smoothstep(0.0, _length, _time))
@@ -106,6 +122,14 @@ func _frame() -> void:
 	if partner == null:
 		var yaw: float = main.player.model.rotation.y - (PI if main.player._turned else 0.0)
 		way = Vector3(sin(yaw), 0, cos(yaw))
+	if partner and shot.get("walk", false):
+		var gone := clampf(_time / 2.0, 0.0, 1.0)
+		partner.position = _mark + way * 3.5 * (1.0 - gone)
+		var animation := _partner_animation()
+		var clip := "Walk" if gone < 1.0 else "Idle"
+		if animation.has_animation(clip) and animation.current_animation != clip and animation.current_animation != "Idle_Talking":
+			animation.play(clip, 0.2)
+		other = partner.position
 	var side := way.cross(Vector3.UP)
 	var look: Vector3
 	var from: Vector3
@@ -118,6 +142,14 @@ func _frame() -> void:
 	else:
 		look = (hero + other) / 2.0 + Vector3(0, 1.2, 0)
 		from = look + side.rotated(Vector3.UP, _time * 0.08) * 4.5 + Vector3(0, 0.8, 0)
+	# Every third line is a close-up, so long talks do not sit on one framing.
+	if shot.has("who") and shot.get("close", _index % 3 == 2) and (shot.who == HERO or (partner and shot.who == partner_name)):
+		var face := hero if shot.who == HERO else other
+		look = face + Vector3(0, 1.62, 0)
+		from = face + way * (1.5 if shot.who == HERO else -1.5) + side * 0.6 + Vector3(0, 1.68, 0)
+		_camera.fov = 48.0
+	if shot.get("zoom", false):
+		_camera.fov = lerpf(75.0, 42.0, smoothstep(0.0, _length, _time))
 	# A slow push in keeps the shot alive.
 	from = from.lerp(look, 0.08 * smoothstep(0.0, _length, _time))
 	var ray := PhysicsRayQueryParameters3D.create(look, from, 1)
@@ -144,9 +176,17 @@ func _draw_screen() -> void:
 	var bar := size.y * 0.11
 	_screen.draw_rect(Rect2(0, 0, size.x, bar), Color.BLACK)
 	_screen.draw_rect(Rect2(0, size.y - bar * 1.7, size.x, bar * 1.7), Color.BLACK)
-	_screen.draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 1.0 - clampf(_time / 0.35, 0.0, 1.0)) if _index == 0 else Color.TRANSPARENT)
 	var shot: Dictionary = shots[_index]
 	var font := Art.body_font()
+	if shot.has("title"):
+		_screen.draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK)
+		var fade := clampf(_time / 0.8, 0.0, 1.0)
+		_screen.draw_string(font, Vector2(0, size.y * 0.46), shot.title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 54, Color(Art.ORANGE, fade))
+		_screen.draw_string(font, Vector2(0, size.y * 0.58), shot.line, HORIZONTAL_ALIGNMENT_CENTER, size.x, 28, Color(Art.CREAM, fade))
+		return
+	# Fade in at the start and on every change of place.
+	if _index == 0 or shot.has("pan") or shots[_index - 1].has("title"):
+		_screen.draw_rect(Rect2(0, bar, size.x, size.y - bar * 2.7), Color(0, 0, 0, 1.0 - clampf(_time / 0.5, 0.0, 1.0)))
 	var at := Vector2(size.x * 0.08, size.y - bar * 1.7 + 30)
 	if shot.has("who"):
 		_screen.draw_string(font, at, String(shot.who).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, size.x * 0.84, 22, Art.ORANGE)
@@ -170,7 +210,8 @@ func finish() -> void:
 	set_process_input(false)
 	_talk(main.player.model_animation_player, false)
 	if partner:
-		_talk(partner.find_children("*", "AnimationPlayer", true, false)[0], false)
+		partner.position = _mark
+		_talk(_partner_animation(), false)
 	main.audio.scene_music(false)
 	main.apply_settings()
 	main.menu.process_mode = Node.PROCESS_MODE_INHERIT

@@ -13,4 +13,14 @@ const JOBS := [
 		{"do": "go", "at": Vector2(-960, 175), "car": true, "keep": true, "text": "Corrida: 4 de 5."},
 		{"do": "go", "at": Vector2(-895, -5), "car": true, "keep": true, "text": "Corrida: 5 de 5."},
 	]},
+	{"id": "desafio", "name": "Desafio de Direção", "job": true, "reward": 350, "start": "beto", "steps": [
+		{"do": "car", "text": "Entre em um veículo."},
+		{"do": "go", "at": Vector2(0, 192), "car": true, "limit": 70.0, "text": "Desafio: 1 de 4."},
+		{"do": "go", "at": Vector2(-192, 192), "car": true, "keep": true, "text": "Desafio: 2 de 4."},
+		{"do": "go", "at": Vector2(0, 320), "car": true, "keep": true, "text": "Desafio: 3 de 4."},
+		{"do": "go", "at": Vector2(92, 160), "car": true, "keep": true, "text": "Desafio: 4 de 4."},
+	]},
+	{"id": "seguranca", "name": "Vigia da Vila", "job": true, "reward": 250, "start": "osvaldo", "steps": [
+		{"do": "fight", "at": Vector2(-64, -192), "count": 3, "text": "Expulse os arruaceiros da Vila da Ladeira."},
+	]},
 ]

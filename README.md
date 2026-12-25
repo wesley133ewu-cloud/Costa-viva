@@ -68,16 +68,24 @@ levam soco; três socos derrubam um membro.
 - Preso: multa e volta na **Delegacia**. Sem vida: taxa e volta em casa ou no **Hospital**. A missão em andamento falha.
 - Dirigindo há o botão **BUZINA** (tecla H), que espanta pedestres.
 
-## Próximas etapas
-1. Validar no celular (FPS, controles, visual)
-2. Veículos dirigíveis
-3. Trânsito e pedestres
-4. Modelos 3D e animações prontos (.glb) no lugar das formas geradas
-5. Clima
-6. Missões, economia, propriedades
-7. Carregamento do mapa por blocos para ampliar a cidade
+## Campanha (`scripts/missions.gd`, `scripts/campaign/`)
+11 missões em 3 capítulos, com final: o retorno de Rafa (1 a 5), a assinatura falsa (6 a 8) e o pregão (9 a 11).
+Cada missão é um arquivo de dados: cenas, passos, recompensa, objetivo opcional e cena final.
 
+| Passo | O que acontece |
+|---|---|
+| `go`, `car`, `use`, `talk`, `tune` | ir, pegar carro, interagir, conversar, personalizar |
+| `tail` / `ram` / `race` | seguir um carro, parar batendo, correr contra ele |
+| `fight` / `sneak` | derrubar capangas, passar sem ser visto |
+| `lose` / `escort` | despistar a polícia, levar alguém |
+
+Os passos com atores na rua ficam em `scripts/mission_actors.gd`. Trabalhos repetíveis em `scripts/campaign/jobs.gd`.
+
+## Outros comandos
 - **Oficina**: entre dirigindo no galpão laranja e toque em **TUNING**.
 - **Mapa** (botão MAPA ou tecla M): toque em um lugar para traçar a rota.
+- **Novo jogo** abre com a chegada no aeroporto (botão PULAR CENA, Esc ou Start pulam).
 
-- **Novo jogo** abre com a chegada no aeroporto (botão PULAR CENA, Esc ou Start pulam). Primeiro objetivo: sair do aeroporto.
+## Falta fazer
+Interiores, lojas, garagem para vários carros, atributos do personagem, negócios, disputa de território,
+esquiva e defesa no combate, motos e caminhões, clima. Nada foi validado em um celular de verdade.

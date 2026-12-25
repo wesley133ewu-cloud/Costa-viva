@@ -24,28 +24,53 @@ func _ready() -> void:
 	_clips = built.clips
 	for g in GANGS.size():
 		for i in MEMBERS:
-			var body := CharacterBody3D.new()
-			body.collision_layer = 4
-			body.collision_mask = 1
-			var shape := CapsuleShape3D.new()
-			shape.radius = 0.35
-			shape.height = 1.8
-			var collider := CollisionShape3D.new()
-			collider.shape = shape
-			collider.position.y = 0.9
-			body.add_child(collider)
-			var model: Node3D = template.duplicate()
-			_dress(model, load(GANGS[g][2]))
-			body.add_child(model)
-			add_child(body)
 			var home: Vector3 = GANGS[g][1] + Vector3(cos(i * TAU / MEMBERS), 0, sin(i * TAU / MEMBERS)) * 4.0
-			members.append({"gang": g, "body": body, "model": model, "home": home,
-				"animation": model.find_children("*", "AnimationPlayer", true, false)[0]})
+			_spawn(g, template.duplicate(), load(GANGS[g][2]), home)
 	template.free()
 	reset()
 
 
-func _dress(model: Node3D, texture: Texture2D) -> void:
+func _spawn(gang: int, model: Node3D, texture: Texture2D, home: Vector3) -> Dictionary:
+	var body := CharacterBody3D.new()
+	body.collision_layer = 4
+	body.collision_mask = 1
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.35
+	shape.height = 1.8
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	collider.position.y = 0.9
+	body.add_child(collider)
+	dress(model, texture)
+	body.add_child(model)
+	add_child(body)
+	var member := {"gang": gang, "body": body, "model": model, "home": home,
+		"animation": model.find_children("*", "AnimationPlayer", true, false)[0]}
+	members.append(member)
+	return member
+
+
+## Hired muscle for a mission, around `center`. They turn on the player together.
+func add_squad(center: Vector3, count: int, texture: Texture2D) -> Array[Dictionary]:
+	var squad: Array[Dictionary] = []
+	for i in count:
+		var at := center + Vector3(cos(i * TAU / count), 0, sin(i * TAU / count)) * 3.0
+		var member := _spawn(GANGS.size(), Hero.build("").node, texture, at + Vector3(0, 0.3, 0))
+		_revive(member)
+		# Weaker than gang regulars, since they come all at once.
+		member.health = 2
+		member.damage = 3.0
+		squad.append(member)
+	return squad
+
+
+func remove_squad(squad: Array[Dictionary]) -> void:
+	for member in squad:
+		members.erase(member)
+		member.body.queue_free()
+
+
+func dress(model: Node3D, texture: Texture2D) -> void:
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		for surface in mesh.mesh.get_surface_count():
 			var material := mesh.mesh.surface_get_material(surface)
@@ -131,7 +156,7 @@ func _physics_process(delta: float) -> void:
 			clip = _clips.idle
 			if member.hostile and member.cooldown == 0.0 and absf(player.position.y - body.position.y) < 1.5:
 				member.cooldown = 1.3
-				player.take_damage(DAMAGE)
+				player.take_damage(member.get("damage", DAMAGE))
 			elif not member.hostile and randf() < delta * 0.25:
 				member.goal = member.home + Vector3(randf_range(-5, 5), 0, randf_range(-5, 5))
 		if member.cooldown > 0.8:

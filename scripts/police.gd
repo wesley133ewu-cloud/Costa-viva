@@ -27,6 +27,7 @@ static var enabled := true
 
 var main: Node
 var heat := 0
+var crimes := 0 # Witnessed ones, for the optional mission goals.
 var unseen := 0.0
 var last_seen := Vector3.ZERO
 var cars: Array[Dictionary] = []
@@ -75,6 +76,7 @@ func crime(kind: String, at: Vector3, public := true) -> void:
 		seen = main.life.people.any(func(p): return p.down <= 0.0 and p.node.position.distance_to(at) < PERSON_SIGHT)
 	if not seen:
 		return
+	crimes += 1
 	if heat == 0:
 		main.missions._announce("Você está sendo procurado!")
 	heat = mini(heat + CRIMES[kind], 20)
