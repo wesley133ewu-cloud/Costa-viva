@@ -1,5 +1,5 @@
 extends Node3D
-## Houses for sale: buy one, then rest there to heal, pass the time and save.
+## Houses for sale: buy one, then walk in, rest, change clothes and keep cars there.
 
 const City := preload("res://scripts/city.gd")
 const Economy := preload("res://scripts/economy.gd")
@@ -7,13 +7,17 @@ const Art := preload("res://scripts/theme.gd")
 const Interiors := preload("res://scripts/interiors.gd")
 
 const HOMES := [
-	{"id": "mare", "name": "Casa na Maré", "near": Vector2(-100, 250), "price": 1500},
-	{"id": "ladeira", "name": "Sobrado da Ladeira", "near": Vector2(-220, -250), "price": 4000},
-	{"id": "mirante", "name": "Casa do Mirante", "near": Vector2(250, -330), "price": 9000},
+	{"id": "mare", "name": "Casa na Maré", "near": Vector2(-100, 250), "price": 1500,
+		"wall": Color("cfe0d6"), "floor": Color("8c6a4e")},
+	{"id": "ladeira", "name": "Sobrado da Ladeira", "near": Vector2(-220, -250), "price": 4000,
+		"wall": Color("e6b98f"), "floor": Color("6b4a32")},
+	{"id": "mirante", "name": "Casa do Mirante", "near": Vector2(250, -330), "price": 9000,
+		"wall": Color("dcdce4"), "floor": Color("4a4e57")},
 ]
 
 var main: Node
 var gates := {} # id -> position in front of the house
+var _fronts := {} # id -> direction away from the facade
 var _signs := {}
 var _confirm := ""
 var _confirm_time := 0.0
@@ -28,6 +32,7 @@ func _ready() -> void:
 		var at: Transform3D = best.at
 		var gate: Vector3 = at * Vector3(0, 0, best.size.y / 2.0 + 5.0)
 		gates[home.id] = gate
+		_fronts[home.id] = at.basis.z.normalized()
 		var board := Node3D.new()
 		board.transform = Transform3D(at.basis, at * Vector3(2.4, 0, best.size.y / 2.0 + 4.0))
 		add_child(board)
@@ -62,9 +67,6 @@ func offer() -> Dictionary:
 	for home in HOMES:
 		if player.position.distance_to(gates[home.id]) < 3.0:
 			if owned(home.id):
-				# With cars to look after, the house opens a panel instead.
-				if main.menu.data.garage.is_empty() and main.drive.parked_near(gates[home.id], 20.0) == null:
-					return {"label": "DESCANSAR", "action": rest.bind(home.id)}
 				return {"label": "CASA", "action": open_home.bind(home.id)}
 			var label := "CONFIRMAR" if _confirm == home.id else "COMPRAR"
 			return {"label": label, "action": buy.bind(home.id)}
@@ -98,7 +100,7 @@ func open_home(id: String) -> void:
 
 
 func _home_rows(id: String) -> Array:
-	var rows := [["Descansar e salvar", _rest_and_close.bind(id)]]
+	var rows := [["Entrar em casa", walk_in.bind(id)], ["Descansar e salvar", _rest_and_close.bind(id)]]
 	var gate: Vector3 = gates[id]
 	var car: CharacterBody3D = main.drive.parked_near(gate, 20.0)
 	if car:
@@ -108,6 +110,13 @@ func _home_rows(id: String) -> Array:
 	for i in garage.size():
 		rows.append(["Retirar %s" % Interiors.car_name(garage[i].model), take_out.bind(id, i)])
 	return rows
+
+
+func walk_in(id: String) -> void:
+	main.interiors.panel.close()
+	for home in HOMES:
+		if home.id == id:
+			main.interiors.enter_home(home, gates[id], _fronts[id])
 
 
 func _rest_and_close(id: String) -> void:

@@ -65,7 +65,7 @@ func _process(delta: float) -> void:
 	if player.position.x < -City.EDGE - City.SIDE:
 		district = "Interior"
 	if main.interiors and main.interiors.inside != "":
-		district = main.interiors.PLACES[main.interiors.inside].name
+		district = main.interiors.info(main.interiors.inside).name
 	if district != _district:
 		_district = district
 		_district_time = 5.0

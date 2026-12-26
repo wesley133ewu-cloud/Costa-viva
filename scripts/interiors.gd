@@ -1,6 +1,6 @@
 extends Node3D
-## Shops the player can walk into. A room is built on the way in and freed on the way out,
-## so closed shops cost nothing.
+## Shops and the player's houses. A room is built on the way in and freed on the way out,
+## so closed doors cost nothing.
 
 const CarModel := preload("res://scripts/car_model.gd")
 const Art := preload("res://scripts/theme.gd")
@@ -56,6 +56,7 @@ var _trying := "" # Outfit or haircut on the body but not paid for.
 var _style := ""
 var _tint := ""
 var _confirm := false
+var _home := {} # The house last walked into, shaped like a PLACES entry.
 
 
 func _ready() -> void:
@@ -84,6 +85,19 @@ func _exit_tree() -> void:
 	_person.free()
 
 
+func info(id: String) -> Dictionary:
+	return _home if id == "casa" else PLACES[id]
+
+
+func enter_home(home: Dictionary, door: Vector3, out: Vector3) -> void:
+	if inside != "":
+		return
+	_home = home.merged({"button": "CASA", "size": Vector2(10, 9)})
+	doors.casa = door
+	_fronts.casa = out
+	enter("casa")
+
+
 ## The action button on offer at a door or a counter, as {label, action}, or empty.
 func offer() -> Dictionary:
 	var player: CharacterBody3D = main.player
@@ -91,9 +105,10 @@ func offer() -> Dictionary:
 		if player.position.distance_to(exit_spot) < 1.8:
 			return {"label": "SAIR", "action": leave}
 		if player.position.distance_to(counter_spot) < 2.2:
-			return {"label": PLACES[inside].button, "action": open_counter}
+			return {"label": info(inside).button, "action": open_counter}
 		return {}
-	for id in doors:
+	# Houses have their own panel at the gate, so only shop doors count here.
+	for id in PLACES:
 		var door: Vector3 = doors[id]
 		if Vector2(player.position.x - door.x, player.position.z - door.z).length() < DOOR_REACH \
 				and absf(player.position.y - door.y) < 4.0:
@@ -176,10 +191,10 @@ func open_counter() -> void:
 	_style = data.hair
 	_tint = data.tint if data.tint != "" else "preto"
 	_confirm = false
-	if inside in ["roupas", "barbeiro"]:
+	if inside in ["roupas", "barbeiro", "casa"]:
 		main.camera_rig.fitting = true
 		main.player.model.rotation.y = (PI if main.player._turned else 0.0)
-	panel.show_panel(PLACES[inside].name, _rows, _close_counter)
+	panel.show_panel(info(inside).name, _rows, _close_counter)
 
 
 func _close_counter() -> void:
@@ -201,7 +216,24 @@ func _rows() -> Array:
 			return _gym_rows() + _business_rows()
 		"carros":
 			return car_rows(doors.carros + _fronts.carros * 5.0, _fronts.carros)
+		"casa":
+			return _house_rows()
 	return []
+
+
+## Bed and wardrobe of the player's own house.
+func _house_rows() -> Array:
+	var data: Dictionary = main.menu.data
+	var rows := [["Descansar e salvar", sleep]]
+	for item in CLOTHES:
+		if item[0] == "" or item[0] in data.outfits:
+			rows.append([item[1] + ("  (vestindo)" if data.outfit == item[0] else ""), try_on.bind(item[0])])
+	return rows
+
+
+func sleep() -> void:
+	panel.close()
+	main.properties.rest(_home.id)
 
 
 func _price(base: int) -> int:
@@ -405,9 +437,9 @@ func take_out(index: int, kerb: Vector3, out: Vector3) -> void:
 # --- Rooms -----------------------------------------------------------------------------------
 
 func _build(id: String) -> Node3D:
-	var info: Dictionary = PLACES[id]
-	var w: float = info.size.x
-	var d: float = info.size.y
+	var place := info(id)
+	var w: float = place.size.x
+	var d: float = place.size.y
 	var built := Node3D.new()
 	built.position = ROOM
 	_solids = StaticBody3D.new()
@@ -415,11 +447,11 @@ func _build(id: String) -> Node3D:
 	exit_spot = ROOM + Vector3(0, 0, d / 2.0 - 0.6)
 	counter_spot = ROOM + Vector3(0, 0, -d / 2.0 + 3.0)
 
-	_box(built, Vector3(0, -0.1, 0), Vector3(w, 0.2, d), info.floor, true, "sidewalk")
+	_box(built, Vector3(0, -0.1, 0), Vector3(w, 0.2, d), place.floor, true, "sidewalk")
 	_box(built, Vector3(0, 3.7, 0), Vector3(w, 0.2, d), Color("cfc8bc"), true)
 	for side in [-1.0, 1.0]:
-		_box(built, Vector3(side * w / 2.0, 1.8, 0), Vector3(0.3, 3.6, d), info.wall, true, "stucco")
-		_box(built, Vector3(0, 1.8, side * d / 2.0), Vector3(w, 3.6, 0.3), info.wall, true, "stucco")
+		_box(built, Vector3(side * w / 2.0, 1.8, 0), Vector3(0.3, 3.6, d), place.wall, true, "stucco")
+		_box(built, Vector3(0, 1.8, side * d / 2.0), Vector3(w, 3.6, 0.3), place.wall, true, "stucco")
 		_box(built, Vector3(side * (w / 2.0 - 0.17), 0.12, 0), Vector3(0.05, 0.24, d - 0.4), Color("3a2c22"))
 		var light := OmniLight3D.new()
 		light.position = Vector3(side * w / 4.0, 3.1, 0)
@@ -428,13 +460,14 @@ func _build(id: String) -> Node3D:
 		light.light_color = Color(1.0, 0.94, 0.84)
 		built.add_child(light)
 		_box(built, Vector3(side * w / 4.0, 3.55, 0), Vector3(1.2, 0.08, 0.3), Color.WHITE, false, "", true)
-	# The way out, and the sign over the counter.
+	# The way out, and the sign on the back wall.
 	_box(built, Vector3(0, 1.2, d / 2.0 - 0.17), Vector3(1.5, 2.4, 0.06), Color("4a3426"))
 	_text(built, "SAÍDA", Vector3(0, 2.7, d / 2.0 - 0.2), PI, 0.006)
-	_text(built, info.name, Vector3(0, 2.9, -d / 2.0 + 0.17), 0.0, 0.008)
-	_box(built, Vector3(0, 0.55, -d / 2.0 + 1.9), Vector3(3.4, 1.1, 0.7), Color("6b4a32"), true)
-	_box(built, Vector3(0, 1.13, -d / 2.0 + 1.9), Vector3(3.6, 0.06, 0.85), Color("2c2a28"))
-	_human(built, info.clerk, Vector3(0, 0, -d / 2.0 + 1.0), 0.0)
+	_text(built, place.name, Vector3(0, 2.9, -d / 2.0 + 0.17), 0.0, 0.008)
+	if id != "casa":
+		_box(built, Vector3(0, 0.55, -d / 2.0 + 1.9), Vector3(3.4, 1.1, 0.7), Color("6b4a32"), true)
+		_box(built, Vector3(0, 1.13, -d / 2.0 + 1.9), Vector3(3.6, 0.06, 0.85), Color("2c2a28"))
+		_human(built, place.clerk, Vector3(0, 0, -d / 2.0 + 1.0), 0.0)
 
 	match id:
 		"roupas":
@@ -447,7 +480,37 @@ func _build(id: String) -> Node3D:
 			_furnish_gym(built, w, d)
 		"carros":
 			_furnish_dealer(built, w, d)
+		"casa":
+			counter_spot = ROOM + Vector3(-w / 2.0 + 3.2, 0, -d / 2.0 + 2.0)
+			_furnish_home(built, w, d)
 	return built
+
+
+func _furnish_home(at: Node3D, w: float, d: float) -> void:
+	var wood := Color("7a5636")
+	# Bed with pillow and blanket, and its bedside lamp.
+	var bed := Vector3(-w / 2.0 + 1.4, 0, -d / 2.0 + 1.6)
+	_box(at, bed + Vector3(0, 0.25, 0), Vector3(1.9, 0.5, 2.5), wood, true)
+	_box(at, bed + Vector3(0, 0.56, 0.25), Vector3(1.8, 0.14, 1.9), Color("3f6a9c"))
+	_box(at, bed + Vector3(0, 0.6, -0.9), Vector3(1.3, 0.2, 0.45), Color("e8e4da"))
+	_box(at, bed + Vector3(0, 0.75, -1.3), Vector3(2.0, 1.1, 0.12), wood)
+	_box(at, bed + Vector3(1.35, 0.3, -0.9), Vector3(0.5, 0.6, 0.5), wood, true)
+	_box(at, bed + Vector3(1.35, 0.8, -0.9), Vector3(0.28, 0.32, 0.28), Color("ffe2a0"), false, "", true)
+	# Wardrobe against the back wall.
+	_box(at, Vector3(w / 2.0 - 1.3, 1.2, -d / 2.0 + 0.55), Vector3(2.0, 2.4, 0.7), wood, true)
+	for x in [-0.12, 0.12]:
+		_box(at, Vector3(w / 2.0 - 1.3 + x, 1.2, -d / 2.0 + 0.92), Vector3(0.05, 0.3, 0.05), Color("d9b23c"))
+	# Sofa, rug and television, clear of the walk from the door to the bed.
+	_box(at, Vector3(2.3, 0.02, 1.0), Vector3(3.2, 0.03, 2.4), Color("9c4a3a"))
+	_box(at, Vector3(1.5, 0.3, 1.0), Vector3(0.9, 0.6, 2.2), Color("3f7d53"), true)
+	_box(at, Vector3(1.1, 0.8, 1.0), Vector3(0.25, 0.7, 2.2), Color("3f7d53"))
+	_box(at, Vector3(w / 2.0 - 0.6, 0.35, 1.0), Vector3(0.6, 0.7, 1.8), wood, true)
+	_box(at, Vector3(w / 2.0 - 0.55, 1.15, 1.0), Vector3(0.1, 0.85, 1.4), Color("14161a"))
+	# Small table by the kitchen corner, and two windows.
+	_cylinder(at, Vector3(-w / 2.0 + 1.6, 0.38, 2.2), 0.08, 0.76, Color("3a3a40"))
+	_cylinder(at, Vector3(-w / 2.0 + 1.6, 0.79, 2.2), 0.65, 0.07, Color("d8d4c8"), true)
+	for x in [-w / 2.0 + 0.17, w / 2.0 - 0.17]:
+		_box(at, Vector3(x, 1.9, -1.2), Vector3(0.04, 1.1, 1.6), Color("bfe0ee"), false, "", true)
 
 
 func _furnish_clothes(at: Node3D, w: float, d: float) -> void:

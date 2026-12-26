@@ -96,6 +96,7 @@ func _run() -> void:
 	await _test_interiors(main)
 	await _test_turf(main)
 	await _test_damage(main)
+	await _test_raid(main)
 	var Hud := load("res://scripts/hud.gd")
 	_check(Hud.clock(PI / 2.0) == "12:00" and Hud.clock(0.0) == "06:00", "HUD clock follows the sun")
 	print("FAILED: %d" % _failures if _failures else "ALL OK")
@@ -746,7 +747,34 @@ func _test_campaign(main: Node) -> void:
 	_check(homes.owned("mare") and int(main.menu.data.money) == 100, "the second press buys the house")
 	player.health = 30.0
 	await _interact(main)
+	var rooms = main.interiors
+	rooms.panel.press(homes.walk_in.bind("mare"))
+	await _frames(20)
+	_check(rooms.inside == "casa" and player.position.y > 100.0, "the owner walks into the house")
+	var walk := PhysicsShapeQueryParameters3D.new()
+	walk.shape = CapsuleShape3D.new()
+	walk.shape.radius = 0.35
+	walk.shape.height = 1.6
+	walk.collision_mask = 1
+	walk.transform = Transform3D(Basis(), player.position + Vector3(0, 1.0, 0))
+	walk.motion = Vector3(rooms.counter_spot.x - player.position.x, 0, rooms.counter_spot.z - player.position.z)
+	_check(player.get_world_3d().direct_space_state.cast_motion(walk)[0] == 1.0, "the way to the bed is clear")
+	player.position = rooms.counter_spot
+	await _frames(5)
+	rooms.offer().get("action", func(): pass).call()
+	_check(rooms.panel.open and rooms.panel.rows.size() == 2, "the bed opens the house panel")
+	main.menu.data.outfits = ["praia"]
+	rooms.panel.press(rooms.try_on.bind("praia"))
+	_check(main.menu.data.outfit == "praia", "the wardrobe changes clothes")
+	rooms.sleep()
 	_check(player.health == 100.0 and homes.spawn_point().distance_to(homes.gates.mare) < 1.0, "resting heals and sets the home")
+	main.menu.save()
+	_check(Save.read(main.menu.slot).y < 40.0, "a save made at home resumes at the gate")
+	player.position = rooms.exit_spot
+	await _frames(5)
+	rooms.offer().get("action", func(): pass).call()
+	_check(rooms.inside == "" and player.position.distance_to(homes.gates.mare) < 3.0, "and walks out again")
+	main.menu.data.outfit = ""
 
 
 ## Walks into every shop, buys something in each and keeps it through a save.
@@ -1113,6 +1141,28 @@ func _test_damage(main: Node) -> void:
 	var odd := {"heat": "muito"}
 	Save._clean(odd)
 	_check(odd.heat == 0.0, "a strange wanted level is cleared")
+
+
+func _test_raid(main: Node) -> void:
+	main.menu.new_game(2)
+	await _frames(20)
+	var data: Dictionary = main.menu.data
+	data.turf.append("Maré")
+	data.business["raid_Maré"] = data.play_time - 700.0
+	await _frames(3)
+	_check(main.raid == "Maré" and main.gangs.raiders.size() == 4 and main.gps.active, "a crew comes back for a turf")
+	var money := int(data.money)
+	for member in main.gangs.raiders:
+		member.health = 0
+		member.wait = 30.0
+	await _frames(3)
+	_check(main.raid == "" and int(data.money) == money + 500 and main.gangs.raiders.is_empty() and "Maré" in data.turf,
+		"beating them keeps the turf and pays")
+	data.business["raid_Maré"] = data.play_time - 700.0
+	await _frames(3)
+	main._raid_left = 0.0
+	await _frames(3)
+	_check(main.raid == "" and not "Maré" in data.turf and main.gangs.members.size() == 8, "ignoring them loses it")
 
 
 func _frames(count: int) -> void:

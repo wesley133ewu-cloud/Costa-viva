@@ -28,6 +28,9 @@ const Stats := preload("res://scripts/stats.gd")
 
 const MAP_VERSION := 4.0
 const TURF_RATE := 25 # Per minute of play.
+const RAID_AFTER := 600.0 # Seconds of play a turf stays quiet after being won or defended.
+const RAID_TIME := 180.0
+const RAID_PRIZE := 500
 
 var city: City
 var gangs: Gangs
@@ -51,6 +54,9 @@ var arrival: Arrival
 var intro: Intro
 var _shadows := true
 var _last_position := Vector3.ZERO
+var raid := "" # Turf under attack.
+var _raid_left := 0.0
+var _raid_at := Vector3.ZERO
 var _sun: DirectionalLight3D
 var _sky_material: ProceduralSkyMaterial
 var _environment: Environment
@@ -217,6 +223,48 @@ func _take_turf(turf: String) -> void:
 	menu.save()
 
 
+## Now and then a crew comes back for a turf the player holds.
+func _watch_turf(delta: float) -> void:
+	var data: Dictionary = menu.data
+	if raid == "":
+		if data.mission != "" or interiors.inside != "":
+			return
+		for turf: String in data.turf:
+			var since: String = "raid_" + turf
+			if not data.business.has(since):
+				data.business[since] = data.play_time
+			elif data.play_time - data.business[since] > RAID_AFTER and gangs.turf_at(player.position) != turf:
+				_raid_at = gangs.raid(turf)
+				if _raid_at == Vector3.ZERO:
+					continue
+				raid = turf
+				_raid_left = RAID_TIME
+				gps.set_target(Vector2(_raid_at.x, _raid_at.z), "DEFENDER %s" % turf.to_upper())
+				missions._announce("Estão invadindo %s! Você tem 3 minutos para defender." % turf)
+				return
+		return
+	_raid_left -= delta
+	if player.position.distance_to(_raid_at) < 25.0:
+		for member in gangs.raiders:
+			member.hostile = member.health > 0
+	if gangs.raiders.all(func(m): return m.health <= 0):
+		Economy.earn(data, RAID_PRIZE)
+		Stats.train(data, "respeito", 5.0)
+		missions._announce("%s continua seu. +R$ %d" % [raid, RAID_PRIZE])
+		_end_raid()
+	elif _raid_left <= 0.0:
+		data.turf.erase(raid)
+		missions._announce("Você perdeu o território %s." % raid)
+		_end_raid()
+
+
+func _end_raid() -> void:
+	menu.data.business["raid_" + raid] = menu.data.play_time
+	gangs.end_raid()
+	raid = ""
+	menu.save()
+
+
 ## A conquered turf pays up whenever the player walks through it, up to ten minutes' worth.
 func _collect_turf() -> void:
 	var turf := gangs.turf_at(player.position)
@@ -328,6 +376,8 @@ func restore(data: Dictionary) -> void:
 	# Closing the game does not shake off the police.
 	police.heat = int(data.heat)
 	police.last_seen = player.position
+	gangs.end_raid()
+	raid = ""
 	gangs.taken = data.turf
 	gangs.reset()
 	_last_position = player.position
@@ -384,6 +434,7 @@ func _physics_process(delta: float) -> void:
 	_last_position = player.position
 	menu.data.play_time += delta
 	_collect_turf()
+	_watch_turf(delta)
 	menu.data.distance += step.length()
 	if player.consume_jumped():
 		menu.data.jumps += 1.0

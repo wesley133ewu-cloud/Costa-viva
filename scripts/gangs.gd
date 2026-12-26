@@ -19,6 +19,7 @@ const GANGS := [
 var player: CharacterBody3D
 var members: Array[Dictionary] = []
 var taken: Array = [] # Turfs the player has won; the same array the save keeps.
+var raiders: Array[Dictionary] = [] # A crew back for a turf it lost.
 var _clips := {}
 
 
@@ -66,6 +67,21 @@ func add_squad(center: Vector3, count: int, texture: Texture2D) -> Array[Diction
 		member.damage = 3.0
 		squad.append(member)
 	return squad
+
+
+## Sends a crew to `turf` and returns its center, or zero when no gang has that name.
+func raid(turf: String) -> Vector3:
+	end_raid()
+	for gang in GANGS:
+		if gang[0] == turf:
+			raiders = add_squad(gang[1], MEMBERS, load(gang[2]))
+			return gang[1]
+	return Vector3.ZERO
+
+
+func end_raid() -> void:
+	remove_squad(raiders)
+	raiders.clear()
 
 
 func remove_squad(squad: Array[Dictionary]) -> void:

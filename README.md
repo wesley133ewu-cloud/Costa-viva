@@ -67,6 +67,8 @@ levam soco; três socos derrubam um membro.
 - No máximo dois inimigos batem ao mesmo tempo.
 - Derrube os quatro de uma gangue de uma vez para tomar o território: ele passa a pagar R$ 25 por minuto
   de jogo (até 10 minutos acumulados) quando você passa por lá.
+- De tempos em tempos a gangue volta. Você tem 3 minutos para chegar e derrubar os quatro (+R$ 500);
+  se não, perde o território.
 
 ## Polícia e procurado (`scripts/police.gd`)
 - Crime só conta se alguém viu: viatura ou policial por perto, ou um pedestre (soco, atropelamento, roubar carro do trânsito).
@@ -107,7 +109,8 @@ Toque em **ENTRAR** na porta (marcadores roxos no mapa) e use o botão no balcã
 | Academia Maré Forte | treinar força e fôlego; pode ser comprada e rende dinheiro |
 | Farol Veículos | comprar carros e retirar os seus |
 
-- **Casa própria**: guarda até 6 carros, com as peças da oficina (botão **CASA** na porta).
+- **Casa própria**: botão **CASA** na porta. Dá para entrar (cama para descansar e salvar, guarda-roupa) e guardar até
+  6 carros, com as peças da oficina.
 - **Atributos** (tela Estatísticas): fôlego (correr e nadar), força (brigas e academia), direção (dirigir) e
   respeito (missões, dá desconto nas lojas).
 - Roupas e cabelo só aparecem no protagonista padrão.
@@ -118,5 +121,5 @@ Toque em **ENTRAR** na porta (marcadores roxos no mapa) e use o botão no balcã
 - **Novo jogo** abre com a chegada no aeroporto (botão PULAR CENA, Esc ou Start pulam).
 
 ## Falta fazer
-Gangues tentando retomar território, inimigos com estilos diferentes, motos e caminhões, lataria amassada e combustível,
-pedestres entrando em prédios, interiores das casas, clima, sons dentro das lojas e otimização por setores. Nada foi validado em um celular de verdade.
+Inimigos com estilos diferentes, motos e caminhões, lataria amassada e combustível,
+pedestres entrando em prédios, clima, sons dentro das lojas e otimização por setores. Nada foi validado em um celular de verdade.
