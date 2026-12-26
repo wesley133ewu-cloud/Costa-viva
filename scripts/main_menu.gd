@@ -4,6 +4,7 @@ extends Control
 const Settings := preload("res://scripts/game_settings.gd")
 const Hero := preload("res://scripts/hero_model.gd")
 const Save := preload("res://scripts/save_game.gd")
+const Stats := preload("res://scripts/stats.gd")
 const Art := preload("res://scripts/theme.gd")
 const Backdrop := preload("res://scripts/backdrop.gd")
 const MapView := preload("res://scripts/map_view.gd")
@@ -466,6 +467,8 @@ func _build_stats() -> void:
 	for count in stats.jobs.values():
 		jobs += int(count)
 	_text("%s: %d" % [Settings.t("Trabalhos feitos"), jobs])
+	for key in Stats.NAMES:
+		_text("%s: %d / 100" % [Settings.t(Stats.NAMES[key]), int(Stats.level(stats, key))])
 
 
 func _build_credits() -> void:

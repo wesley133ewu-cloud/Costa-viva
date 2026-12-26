@@ -580,7 +580,6 @@ func _hip(base: float, size: Vector2, rise: float, color: Color) -> void:
 
 
 func _shop(at: Vector3, turn: float) -> void:
-	shops.append({"at": bend(Vector2(at.x, at.z)), "name": SHOPS[shops.size() % SHOPS.size()]})
 	_xf = Transform3D(Basis(Vector3.UP, turned(at, turn, true)), _lifted(at))
 	var color: Color = PASTEL[_rng.randi() % PASTEL.size()]
 	var model: String = ["2Story_Wide", "2Story_Wide_2Doors"][_rng.randi() % 2]
@@ -588,7 +587,10 @@ func _shop(at: Vector3, turn: float) -> void:
 	_foundation(size)
 	var awning: Color = PAINT[_rng.randi() % PAINT.size()]
 	_box("paint", Vector3(0, 3.6, size.y / 2.0), Vector3(size.x * 0.9, 0.2, 1.2), awning)
-	_label(SHOPS[_rng.randi() % SHOPS.size()], Vector3(0, 4.1, size.y / 2.0 + 0.65), 0.011)
+	var board := _label(SHOPS[_rng.randi() % SHOPS.size()], Vector3(0, 4.1, size.y / 2.0 + 0.65), 0.011)
+	# The map shows the name on the sign; the door is where interiors are entered.
+	shops.append({"at": bend(Vector2(at.x, at.z)), "name": board.text, "sign": board,
+		"door": _xf * Vector3(0, 0, size.y / 2.0 + 1.3), "out": _xf.basis.z})
 	_xf = Transform3D.IDENTITY
 
 
@@ -1765,7 +1767,7 @@ func _add_collider(xform: Transform3D, size: Vector3) -> void:
 	_solids.add_child(collider)
 
 
-func _label(text: String, at: Vector3, pixel: float) -> void:
+func _label(text: String, at: Vector3, pixel: float) -> Label3D:
 	var label := Label3D.new()
 	label.text = text
 	label.font_size = 72
@@ -1775,3 +1777,4 @@ func _label(text: String, at: Vector3, pixel: float) -> void:
 	label.double_sided = false
 	label.transform = _xf * Transform3D(Basis(), at)
 	_chunk.add_child(label)
+	return label

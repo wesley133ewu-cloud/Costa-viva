@@ -23,6 +23,8 @@ const Missions := preload("res://scripts/missions.gd")
 const Properties := preload("res://scripts/properties.gd")
 const Police := preload("res://scripts/police.gd")
 const Economy := preload("res://scripts/economy.gd")
+const Interiors := preload("res://scripts/interiors.gd")
+const Stats := preload("res://scripts/stats.gd")
 
 const MAP_VERSION := 4.0
 
@@ -41,6 +43,7 @@ var tuning: Tuning
 var missions: Missions
 var properties: Properties
 var police: Police
+var interiors: Interiors
 var life: Life
 var airport: Airport
 var arrival: Arrival
@@ -98,6 +101,7 @@ func _ready() -> void:
 	life.city = city
 	add_child(life)
 	player.punched.connect(gangs.punch)
+	gangs.landed.connect(_train_fight)
 	player.punched.connect(func(origin: Vector3, _forward: Vector3): life.scare(origin))
 	player.stepped.connect(audio.footstep)
 	player.knocked_out.connect(func(): menu.die.call_deferred())
@@ -143,6 +147,9 @@ func _ready() -> void:
 	missions = Missions.new()
 	missions.main = self
 	add_child(missions)
+	interiors = Interiors.new()
+	interiors.main = self
+	add_child(interiors)
 	apply_settings()
 	audio.music.play()
 	if Intro.enabled:
@@ -200,6 +207,12 @@ func _end_story() -> void:
 	missions.start("m1")
 
 
+func _train_fight(knocked_out: bool) -> void:
+	Stats.train(menu.data, "forca", 0.4)
+	if knocked_out:
+		Stats.train(menu.data, "respeito", 1.0)
+
+
 func _respawn() -> void:
 	var fee := mini(int(menu.data.money), 100)
 	Economy.spend(menu.data, fee)
@@ -222,6 +235,7 @@ func _busted() -> void:
 
 ## Back on your feet somewhere else: the mission is lost and the police forget.
 func _release(at: Vector3) -> void:
+	interiors.reset()
 	drive.reset()
 	missions.fail()
 	police.reset()
@@ -235,7 +249,7 @@ func _release(at: Vector3) -> void:
 func set_playing(playing: bool) -> void:
 	gangs.process_mode = Node.PROCESS_MODE_INHERIT if playing else Node.PROCESS_MODE_DISABLED
 	if police:
-		police.process_mode = gangs.process_mode
+		police.process_mode = Node.PROCESS_MODE_DISABLED if interiors and interiors.inside != "" else gangs.process_mode
 		if not playing:
 			audio.siren(0.0)
 	player.set_physics_process(playing and not player.seated)
@@ -243,6 +257,9 @@ func set_playing(playing: bool) -> void:
 		drive.active = playing
 		audio.pause_engine(not playing)
 	player.model_animation_player.speed_scale = 1.0 if playing else 0.0
+	# A shop panel left open would cover the menu.
+	if not playing and interiors:
+		interiors.panel.close()
 	controls.set_active(playing)
 	hud.visible = playing
 	camera_rig.orbiting = not playing
@@ -253,9 +270,11 @@ func set_playing(playing: bool) -> void:
 
 ## Copies the live world into the save data.
 func capture(data: Dictionary) -> void:
-	data.x = player.position.x
-	data.y = player.position.y
-	data.z = player.position.z
+	# Rooms are only built on demand, so a save made indoors resumes on the pavement.
+	var at := interiors.outside() if interiors.inside != "" else player.position
+	data.x = at.x
+	data.y = at.y
+	data.z = at.z
 	data.yaw = camera_rig.yaw
 	data.day_phase = _day_phase
 	data.map = MAP_VERSION
@@ -263,6 +282,7 @@ func capture(data: Dictionary) -> void:
 
 
 func restore(data: Dictionary) -> void:
+	interiors.reset()
 	drive.reset()
 	police.reset()
 	gps.cancel()
@@ -278,6 +298,7 @@ func restore(data: Dictionary) -> void:
 	player.health = 100.0
 	gangs.reset()
 	_last_position = player.position
+	player.dress(data.outfit, data.hair, data.tint)
 	_day_phase = data.day_phase
 	_update_day_cycle()
 	missions.restore()
@@ -319,6 +340,14 @@ func _physics_process(delta: float) -> void:
 	audio.ambience(player.position.x > -City.EDGE - City.SIDE, shore)
 	if not on_foot and absf(drive.speed) > 7.0:
 		life.scare(player.position, 8.0)
+	# Skills grow by doing: running and swimming build fitness, driving builds driving.
+	var moved := minf(step.length(), 2.0) # Teleports do not count.
+	if not on_foot:
+		Stats.train(menu.data, "direcao", moved * 0.004)
+	elif player.swimming or controls.is_running():
+		Stats.train(menu.data, "folego", moved * (0.04 if player.swimming else 0.02))
+	player.stamina = Stats.running(menu.data)
+	player.toughness = Stats.damage_taken(menu.data)
 	_last_position = player.position
 	menu.data.play_time += delta
 	menu.data.distance += step.length()

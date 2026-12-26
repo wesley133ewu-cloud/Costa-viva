@@ -7,6 +7,7 @@ signal stepped
 
 const Hero := preload("res://scripts/hero_model.gd")
 const Water := preload("res://scripts/water.gd")
+const Look := preload("res://scripts/look.gd")
 
 const WALK_SPEED := 2.6
 const RUN_SPEED := 6.2
@@ -21,6 +22,11 @@ var model_animation_player: AnimationPlayer
 var model_id := ""
 var health := 100.0
 var seated := false
+var outfit := "" # Bought clothes and haircut; only the default hero wears them.
+var hair := ""
+var tint := "preto"
+var stamina := 1.0 # Speed multiplier from fitness.
+var toughness := 1.0 # Damage taken, lower with strength.
 var swimming := false
 var _step_time := 0.0
 var _collider: CollisionShape3D
@@ -66,7 +72,16 @@ func set_model(id: String, turned: bool) -> void:
 	_clips = built.clips
 	model.rotation.y = facing + (PI if turned else 0.0)
 	add_child(model)
+	dress(outfit, hair, tint)
 	_play_character_animation("idle")
+
+
+func dress(new_outfit: String, new_hair: String, new_tint: String) -> void:
+	outfit = new_outfit
+	hair = new_hair
+	tint = new_tint
+	if model and model_id == "":
+		Look.apply(model, outfit, hair, tint)
 
 
 func _physics_process(delta: float) -> void:
@@ -95,6 +110,8 @@ func _physics_process(delta: float) -> void:
 	var speed := RUN_SPEED if running else WALK_SPEED
 	if swimming:
 		speed = 3.6 if running else 2.2
+	if running:
+		speed *= stamina
 	var target := direction * speed
 	var flat := Vector3(velocity.x, 0.0, velocity.z).move_toward(target, ACCELERATION * delta)
 	velocity.x = flat.x
@@ -174,7 +191,7 @@ func take_damage(amount: float) -> void:
 	if seated:
 		return
 	_calm_time = 0.0
-	health = maxf(health - amount, 0.0)
+	health = maxf(health - amount * toughness, 0.0)
 	if health == 0.0:
 		knocked_out.emit()
 

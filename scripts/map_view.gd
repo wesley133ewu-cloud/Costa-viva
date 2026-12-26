@@ -53,7 +53,11 @@ func places() -> Array:
 		var gate: Vector3 = main.properties.gates[home.id]
 		list.append({"name": home.name, "at": Vector2(gate.x, gate.z), "color": Color("7ae06a")})
 	for shop in main.city.shops:
-		list.append({"name": shop.name, "at": shop.at, "color": Color("f4e7cd"), "shop": true})
+		# Shops that can be entered are named on the map.
+		if shop.has("place"):
+			list.append({"name": shop.name, "at": Vector2(shop.door.x, shop.door.z), "color": Color("e05ad0")})
+		else:
+			list.append({"name": shop.name, "at": shop.at, "color": Color("f4e7cd"), "shop": true})
 	return list
 
 

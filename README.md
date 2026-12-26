@@ -81,11 +81,27 @@ Cada missão é um arquivo de dados: cenas, passos, recompensa, objetivo opciona
 
 Os passos com atores na rua ficam em `scripts/mission_actors.gd`. Trabalhos repetíveis em `scripts/campaign/jobs.gd`.
 
+## Lojas, garagem e personagem (`scripts/interiors.gd`)
+Toque em **ENTRAR** na porta (marcadores roxos no mapa) e use o botão no balcão. A sala só existe enquanto você está dentro.
+
+| Lugar | O que faz |
+|---|---|
+| Vento Sul Roupas | experimentar e comprar roupas |
+| Barbearia do Tião | cortes e cor do cabelo |
+| Lanchonete Cais 9 | recuperar vida; pode ser comprada e rende dinheiro |
+| Academia Maré Forte | treinar força e fôlego; pode ser comprada e rende dinheiro |
+| Farol Veículos | comprar carros e retirar os seus |
+
+- **Casa própria**: guarda até 6 carros, com as peças da oficina (botão **CASA** na porta).
+- **Atributos** (tela Estatísticas): fôlego (correr e nadar), força (brigas e academia), direção (dirigir) e
+  respeito (missões, dá desconto nas lojas).
+- Roupas e cabelo só aparecem no protagonista padrão.
+
 ## Outros comandos
 - **Oficina**: entre dirigindo no galpão laranja e toque em **TUNING**.
 - **Mapa** (botão MAPA ou tecla M): toque em um lugar para traçar a rota.
 - **Novo jogo** abre com a chegada no aeroporto (botão PULAR CENA, Esc ou Start pulam).
 
 ## Falta fazer
-Interiores, lojas, garagem para vários carros, atributos do personagem, negócios, disputa de território,
-esquiva e defesa no combate, motos e caminhões, clima. Nada foi validado em um celular de verdade.
+Disputa de território, esquiva e defesa no combate, motos e caminhões, dano e combustível dos veículos, clima,
+mais atividades secundárias, sons dentro das lojas e otimização por setores. Nada foi validado em um celular de verdade.

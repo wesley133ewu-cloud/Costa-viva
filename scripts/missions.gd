@@ -5,6 +5,7 @@ extends Node3D
 const City := preload("res://scripts/city.gd")
 const Countryside := preload("res://scripts/countryside.gd")
 const Economy := preload("res://scripts/economy.gd")
+const Stats := preload("res://scripts/stats.gd")
 const Cutscene := preload("res://scripts/cutscene.gd")
 const Actors := preload("res://scripts/mission_actors.gd")
 const Hero := preload("res://scripts/hero_model.gd")
@@ -281,6 +282,8 @@ func advance() -> void:
 		data.done.append(id)
 	var extra: int = current.bonus.reward if reward > 0 and bonus_met() else 0
 	Economy.earn(data, reward + extra)
+	if reward > 0:
+		Stats.train(data, "respeito", 2.0 if current.get("job", false) else 6.0)
 	_announce("%s concluída  +R$ %d%s" % [current.name, reward + extra, "  (com bônus)" if extra > 0 else ""])
 	_end()
 	if finished.has("outro"):
@@ -320,6 +323,8 @@ func _offer() -> Dictionary:
 	var player: CharacterBody3D = main.player
 	if player.seated or player.swimming:
 		return {}
+	if main.interiors and main.interiors.inside != "":
+		return main.interiors.offer()
 	var here := Vector2(player.position.x, player.position.z)
 	var now := task()
 	if now.get("do") == "talk" and here.distance_to(Vector2(npcs[now.npc].position.x, npcs[now.npc].position.z)) < REACH:
@@ -329,7 +334,8 @@ func _offer() -> Dictionary:
 	for mission in available():
 		if here.distance_to(spot(mission.start)) < REACH:
 			return {"label": "TRABALHO" if mission.get("job", false) else "MISSÃO", "action": start.bind(mission.id)}
-	return main.properties.offer()
+	var door: Dictionary = main.interiors.offer() if main.interiors else {}
+	return door if not door.is_empty() else main.properties.offer()
 
 
 func _process(delta: float) -> void:

@@ -20,6 +20,7 @@ const Arrival := preload("res://scripts/arrival.gd")
 const Economy := preload("res://scripts/economy.gd")
 const Water := preload("res://scripts/water.gd")
 const Police := preload("res://scripts/police.gd")
+const Stats := preload("res://scripts/stats.gd")
 
 
 func _run() -> void:
@@ -92,6 +93,7 @@ func _run() -> void:
 	await _test_water(main)
 	await _test_campaign(main)
 	await _test_police(main)
+	await _test_interiors(main)
 	var Hud := load("res://scripts/hud.gd")
 	_check(Hud.clock(PI / 2.0) == "12:00" and Hud.clock(0.0) == "06:00", "HUD clock follows the sun")
 	print("FAILED: %d" % _failures if _failures else "ALL OK")
@@ -745,6 +747,123 @@ func _test_campaign(main: Node) -> void:
 	_check(player.health == 100.0 and homes.spawn_point().distance_to(homes.gates.mare) < 1.0, "resting heals and sets the home")
 
 
+## Walks into every shop, buys something in each and keeps it through a save.
+func _test_interiors(main: Node) -> void:
+	main.menu.new_game(2)
+	await _frames(20)
+	var shops = main.interiors
+	var player = main.player
+	var data: Dictionary = main.menu.data
+	data.money = 90000.0
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.35
+	shape.height = 1.6
+	for id in shops.PLACES:
+		var door: Vector3 = main.missions.ground(Vector2(shops.doors[id].x, shops.doors[id].z))
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = shape
+		query.transform = Transform3D(Basis(), door + Vector3(0, 1.0, 0))
+		query.collision_mask = 1
+		_check(player.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty(), "the door of %s is clear" % id)
+		player.position = door + Vector3(0, 0.2, 0)
+		await _interact(main)
+		_check(shops.inside == id, "the door of %s lets the player in" % id)
+		await _frames(30)
+		_check(player.is_on_floor() and player.position.y > 100.0, "%s has a floor" % id)
+		# Walk up to the counter with the stick, then open it.
+		main.controls._stick = Vector2(0, -1)
+		await _frames(260)
+		main.controls._stick = Vector2.ZERO
+		_check(shops.offer().get("label") == shops.PLACES[id].button, "the counter of %s can be reached on foot" % id)
+		await _interact(main)
+		_check(shops.panel.open and not shops.panel.rows.is_empty(), "%s has things on offer" % id)
+		var money := int(data.money)
+		match id:
+			"roupas":
+				shops.panel.press(shops.try_on.bind("social"))
+				_check(player.outfit == "social" and data.outfit == "" and int(data.money) == money, "clothes can be tried on for free")
+				shops.panel.close()
+				_check(player.outfit == "", "clothes not paid for come off")
+				shops.open_counter()
+				shops.panel.press(shops.try_on.bind("praia"))
+				shops.panel.press(shops.buy_outfit)
+				_check(data.outfit == "praia" and "praia" in data.outfits and int(data.money) == money - 250, "bought clothes are paid and worn")
+			"barbeiro":
+				shops.panel.press(shops.try_style.bind("black"))
+				_check(player.hair == "black" and data.hair == "", "a haircut is previewed")
+				shops.panel.press(shops.pay_haircut)
+				_check(data.hair == "black" and int(data.money) == money - 90, "the haircut is paid for")
+			"lanchonete":
+				player.health = 40.0
+				shops.panel.press(shops.eat.bind(shops.FOOD[2]))
+				_check(player.health == 100.0 or player.health >= 100.0 - 1.0, "a meal restores health")
+				_check(int(data.money) == money - 45, "the meal is paid for")
+				shops.panel.press(shops.buy_business)
+				_check(not data.business.has(id), "buying a business asks first")
+				shops.panel.press(shops.buy_business)
+				_check(data.business.has(id) and shops.takings(id) == 0, "the business is bought")
+				data.play_time += 3600.0
+				money = int(data.money)
+				shops.panel.press(shops.collect)
+				_check(int(data.money) == money + 400 and shops.takings(id) == 0, "takings pile up to a limit and are collected")
+			"academia":
+				var before := Stats.level(data, "forca")
+				shops.panel.press(shops.train.bind(shops.TRAINING[0]))
+				_check(Stats.level(data, "forca") > before and int(data.money) == money - 60, "training builds strength")
+			"carros":
+				shops.panel.press(shops.buy_car.bind(shops.CARS[1]))
+				_check(data.garage.size() == 1 and int(data.money) == money - 3000, "a bought car goes to the garage")
+				var kerb: Vector3 = shops.doors.carros + shops._fronts.carros * 5.0
+				shops.panel.press(shops.take_out.bind(0, kerb, shops._fronts.carros))
+				shops.panel.press(shops.take_out.bind(0, kerb, shops._fronts.carros))
+				var out: Array = main.drive._cars.filter(func(c): return c.has_meta("entry"))
+				_check(out.size() == 1 and out[0].position.distance_to(kerb) < 16.0, "the car is delivered once, at the kerb")
+				main.menu.save()
+				var saved: Dictionary = Save.read(2)
+				_check(shops.inside == id and saved.y < 40.0 and Vector2(saved.x - shops.doors[id].x, saved.z - shops.doors[id].z).length() < 1.0,
+					"a save made indoors resumes outside the door")
+		shops.panel.close()
+		player.position = shops.exit_spot + Vector3(0, 0.1, 0)
+		await _interact(main)
+		_check(shops.inside == "" and player.position.y < 100.0 and shops.room == null, "the player leaves %s" % id)
+		await _frames(30)
+		_check(player.is_on_floor(), "and stands on the pavement")
+	main.menu.load_slot(2)
+	await _frames(10)
+	data = main.menu.data
+	_check(data.outfit == "praia" and player.outfit == "praia" and player.hair == "black" and data.garage.size() == 1
+		and data.business.has("lanchonete") and Stats.level(data, "forca") > 0.0, "purchases and skills are loaded again")
+	var delivered: Array = main.drive._cars.filter(func(c): return c.has_meta("entry"))
+	_check(delivered.size() == 1 and is_same(delivered[0].get_meta("entry"), data.garage[0]), "the loaded car is still the garage car")
+	Police.enabled = true
+	main.police.heat = 3
+	player.position = main.missions.ground(Vector2(shops.doors.roupas.x, shops.doors.roupas.z)) + Vector3(0, 0.2, 0)
+	shops.enter("roupas")
+	_check(shops.inside == "", "shops close their doors to a wanted man")
+	main.police.reset()
+	Police.enabled = false
+	# The garage at home: park the delivered car in it and take it out again.
+	var homes = main.properties
+	data.owned.append("mare")
+	var gate: Vector3 = homes.gates.mare
+	player.position = gate + Vector3(0, 0.3, 0)
+	_check(homes.offer().get("label") == "CASA", "a house with cars opens its panel")
+	_check(main.drive.deliver(data.garage[0], gate, Vector3.RIGHT), "there is room for a car at the house")
+	await _frames(10)
+	homes.offer().action.call()
+	_check(shops.panel.open and shops.panel.rows.size() >= 3, "the house lists rest, store and take out")
+	shops.panel.press(homes.store.bind(main.drive.parked_near(gate, 20.0)))
+	_check(main.drive.parked_near(gate, 20.0) == null and data.garage.size() == 1, "the car is stored without being duplicated")
+	shops.panel.press(homes.take_out.bind("mare", 0))
+	_check(main.drive.parked_near(gate, 20.0) != null, "and comes back out")
+	shops.panel.close()
+	var broken := Save.new_data()
+	broken.merge({"garage": [1, {"model": 2}], "stats": {"forca": "x"}, "outfits": "x", "business": []}, true)
+	Save.write(2, broken)
+	var cleaned := Save.read(2)
+	_check(cleaned.garage.is_empty() and cleaned.stats.is_empty() and cleaned.outfits.is_empty() and cleaned.business.is_empty(), "odd values in a save are dropped")
+
+
 ## Keeps a pedestrian standing where the test wants them.
 func _stand(person: Dictionary, at: Vector3) -> void:
 	person.flat = at
@@ -828,6 +947,8 @@ func _test_police(main: Node) -> void:
 	player.take_damage(200.0)
 	_check(police.heat == 0 and police.cars.is_empty() and police.officers.is_empty()
 		and player.position.distance_to(City.HOSPITAL_DOOR) < 0.1, "a knock-out ends the chase")
+	# The death screen opens at the end of the frame; leave it only after that.
+	await _frames(2)
 	main.menu.show_screen("home")
 	main.menu.resume()
 	Police.enabled = false

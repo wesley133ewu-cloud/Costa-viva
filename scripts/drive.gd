@@ -5,6 +5,7 @@ extends Node3D
 const City := preload("res://scripts/city.gd")
 const CarModel := preload("res://scripts/car_model.gd")
 const Water := preload("res://scripts/water.gd")
+const Stats := preload("res://scripts/stats.gd")
 
 const REACH := 3.6
 const TOP_SPEED := 28.0
@@ -172,19 +173,81 @@ func snapshot() -> Dictionary:
 		return {}
 	# Parts being tried in the garage are not saved until paid for.
 	var tune: Dictionary = tuning.before if tuning and tuning.open and _last == car else _last.get_meta("tune")
-	return {"model": _last.get_child(0).get_meta("car"), "tune": tune,
+	var saved := {"model": _last.get_child(0).get_meta("car"), "tune": tune,
 		"x": _last.position.x, "y": _last.position.y, "z": _last.position.z, "yaw": _last.rotation.y}
+	if _last.has_meta("entry"):
+		saved.garage = float(main.menu.data.garage.find(_last.get_meta("entry")))
+	return saved
 
 
 ## Puts the saved car back where it was left. Ignores anything odd in the file.
 func restore(saved: Variant) -> void:
-	if not saved is Dictionary or not saved.get("model") in City.CARS or not saved.get("tune") is Dictionary:
+	if not saved is Dictionary or not str(saved.get("model")) in City.CARS or not saved.get("tune") is Dictionary:
 		return
 	for key in ["x", "y", "z", "yaw"]:
 		if not saved.get(key) is float or not is_finite(saved[key]):
 			return
-	_last = _make(saved.model, Vector3(saved.x, saved.y, saved.z), saved.yaw, saved.tune.duplicate())
+	# A car from the garage stays tied to its entry, so taking it out again moves this one.
+	var garage: Array = main.menu.data.garage
+	var index := int(saved.get("garage", -1.0))
+	var entry: Variant = garage[index] if index >= 0 and index < garage.size() and garage[index].model == saved.model else null
+	_last = _make(saved.model, Vector3(saved.x, saved.y, saved.z), saved.yaw, entry.tune if entry else saved.tune.duplicate())
+	if entry:
+		_last.set_meta("entry", entry)
 	_cars.append(_last)
+
+
+## Parks a car from the garage near `at`, facing `along`. False when there is no room.
+func deliver(entry: Dictionary, at: Vector3, along: Vector3) -> bool:
+	var out: CharacterBody3D
+	for other in _cars:
+		if other.has_meta("entry") and is_same(other.get_meta("entry"), entry):
+			out = other
+	if out != null and out == car:
+		return false
+	for shift in [0.0, 6.0, -6.0, 12.0, -12.0]:
+		var spot: Vector3 = main.missions.ground(Vector2(at.x + along.x * shift, at.z + along.z * shift))
+		if not _clear(spot, along, out):
+			continue
+		if out != null:
+			_cars.erase(out)
+			out.queue_free()
+		_last = _make(entry.model, spot, atan2(along.x, along.z), entry.tune)
+		_last.set_meta("entry", entry)
+		_cars.append(_last)
+		return true
+	return false
+
+
+## True when a car fits there; `skip` is the car about to be moved.
+func _clear(at: Vector3, along: Vector3, skip: CharacterBody3D) -> bool:
+	var shape := SphereShape3D.new()
+	shape.radius = 0.9
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.collision_mask = 1
+	if skip != null:
+		query.exclude = [skip.get_rid()]
+	for z in [-1.4, 1.4]:
+		query.transform = Transform3D(Basis(), at + along * z + Vector3(0, 1.3, 0))
+		if not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty():
+			return false
+	return true
+
+
+## The last car used, if it is standing within `reach` of a point.
+func parked_near(at: Vector3, reach: float) -> CharacterBody3D:
+	if _last == null or not is_instance_valid(_last) or _last == car or _last.position.distance_to(at) > reach:
+		return null
+	return _last
+
+
+## Takes a car off the street, into the garage.
+func stow(body: CharacterBody3D) -> void:
+	_cars.erase(body)
+	if _last == body:
+		_last = null
+	body.queue_free()
 
 
 ## Driver side first, then the other side, behind, and the roof as a last resort.
@@ -245,7 +308,7 @@ func _physics_process(delta: float) -> void:
 	var on_street := absf(car.position.x) < City.HALF and absf(car.position.z) < City.HALF
 	var tune: Dictionary = car.get_meta("tune")
 	var power := 1.0 + 0.12 * CarModel.value(tune, "engine")
-	var control := 1.0 + 0.12 * CarModel.value(tune, "handling")
+	var control := (1.0 + 0.12 * CarModel.value(tune, "handling")) * Stats.steering(main.menu.data)
 	var throttle := input.y * (power if input.y > 0.0 else control)
 	speed = next_speed(speed, throttle, (TOP_SPEED if on_street else OFF_ROAD_SPEED) * power, delta)
 	# No turning while standing still; calmer steering at high speed.

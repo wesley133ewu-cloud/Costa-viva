@@ -1,6 +1,8 @@
 extends Node3D
 ## Two original street gangs: they hang around their turf and fight back when punched.
 
+signal landed(knocked_out: bool)
+
 const Hero := preload("res://scripts/hero_model.gd")
 
 const MEMBERS := 4
@@ -109,6 +111,7 @@ func punch(origin: Vector3, forward: Vector3) -> void:
 	if target.is_empty():
 		return
 	target.health -= 1
+	landed.emit(target.health <= 0)
 	for member in members:
 		if member.gang == target.gang:
 			member.hostile = true

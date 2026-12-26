@@ -17,6 +17,8 @@ var orbiting := false
 var _orbit := 0.0
 var vehicle: CharacterBody3D
 var showcase := false
+var indoors := false
+var fitting := false # Looking at the protagonist from the front, beside a shop panel.
 var _looked := 0.0
 
 
@@ -80,11 +82,19 @@ func _process(delta: float) -> void:
 		_intro_active = false
 		_orbit = wrapf(_orbit + delta * 0.06, -PI, PI)
 		rotation = Vector3(-0.32, _orbit, 0.0)
-		position = target.position + Vector3.UP * 9.0
-		_arm.spring_length = 18.0
+		# A room has a ceiling, so stay under it.
+		position = target.position + Vector3.UP * (1.8 if indoors else 9.0)
+		_arm.spring_length = 3.0 if indoors else 18.0
 		controls.consume_look()
 		return
 	if _intro_active:
+		return
+	if fitting:
+		# The model faces +Z; the panel covers the right side of the screen.
+		rotation = Vector3(-0.1, 0.0, 0.0)
+		_arm.spring_length = 2.6
+		position = target.position + Vector3(0.7, 1.15, 0.0)
+		controls.consume_look()
 		return
 	if showcase and vehicle:
 		# Slow turn around the car, aimed to its right so the menu does not cover it.
@@ -93,7 +103,7 @@ func _process(delta: float) -> void:
 		_arm.spring_length = 6.5
 		position = vehicle.position + Vector3.UP * 0.9 + Basis(Vector3.UP, yaw).x * 1.7
 		return
-	_arm.spring_length = 7.0 if vehicle else 4.6
+	_arm.spring_length = 7.0 if vehicle else (3.2 if indoors else 4.6)
 	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 	var look: Vector2 = (controls.consume_look() + stick * STICK_SPEED * delta) * sensitivity
 	yaw = wrapf(yaw - look.x * SENSITIVITY, -PI, PI)

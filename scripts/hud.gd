@@ -43,6 +43,8 @@ func _process(delta: float) -> void:
 		district = "%s - %s" % [street, district]
 	if player.position.x < -City.EDGE - City.SIDE:
 		district = "Interior"
+	if main.interiors and main.interiors.inside != "":
+		district = main.interiors.PLACES[main.interiors.inside].name
 	if district != _district:
 		_district = district
 		_district_time = 5.0
@@ -148,6 +150,10 @@ func _star(at: Vector2, radius: float, color: Color) -> void:
 func _draw_radar(centre: Vector2) -> void:
 	var yaw: float = main.camera_rig.yaw
 	var here := Vector2(player.position.x, player.position.z)
+	# Indoors the radar keeps showing the street outside the door.
+	if main.interiors and main.interiors.inside != "":
+		var door: Vector3 = main.interiors.doors[main.interiors.inside]
+		here = Vector2(door.x, door.z)
 	var reach := RADIUS / SCALE
 	draw_circle(centre, RADIUS, Color("55664a"))
 	var near := Vector2i(((City.unbend(here) + Vector2.ONE * City.HALF) / City.PITCH).round())

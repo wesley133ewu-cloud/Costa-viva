@@ -11,7 +11,8 @@ const MAX_MONEY := 99999999.0
 static func new_data() -> Dictionary:
 	return {"map": 3.0, "x": 8.5, "y": 0.2, "z": 160.0, "yaw": 0.0, "day_phase": 0.25,
 		"play_time": 0.0, "distance": 0.0, "jumps": 0.0, "saved_at": 0.0,
-		"money": 0.0, "done": [], "mission": "", "step": 0.0, "owned": [], "home": "", "jobs": {}}
+		"money": 0.0, "done": [], "mission": "", "step": 0.0, "owned": [], "home": "", "jobs": {},
+		"stats": {}, "outfit": "", "outfits": [], "hair": "", "tint": "preto", "garage": [], "business": {}}
 
 
 static func slot_path(slot: int) -> String:
@@ -44,17 +45,25 @@ static func _clean(data: Dictionary) -> void:
 	for key in ["money", "step"]:
 		var value: Variant = data.get(key)
 		data[key] = clampf(floorf(value), 0.0, MAX_MONEY) if value is float and is_finite(value) else 0.0
-	for key in ["done", "owned"]:
+	for key in ["done", "owned", "outfits"]:
 		var list: Variant = data.get(key)
 		data[key] = list.filter(func(v): return v is String) if list is Array else []
-	for key in ["mission", "home"]:
+	for key in ["mission", "home", "outfit", "hair", "tint"]:
 		data[key] = data[key] if data.get(key) is String else ""
-	var jobs: Variant = data.get("jobs")
-	data.jobs = {}
-	if jobs is Dictionary:
-		for id in jobs:
-			if jobs[id] is float:
-				data.jobs[id] = jobs[id]
+	for key in ["jobs", "stats", "business"]:
+		data[key] = _numbers(data.get(key))
+	var garage: Variant = data.get("garage")
+	data.garage = garage.filter(func(v): return v is Dictionary and v.get("model") is String and v.get("tune") is Dictionary) if garage is Array else []
+
+
+## Only the numeric entries of a saved table.
+static func _numbers(table: Variant) -> Dictionary:
+	var clean := {}
+	if table is Dictionary:
+		for id in table:
+			if table[id] is float and is_finite(table[id]):
+				clean[id] = table[id]
+	return clean
 
 
 ## Writes to a temporary file first, so a crash cannot destroy the previous save.

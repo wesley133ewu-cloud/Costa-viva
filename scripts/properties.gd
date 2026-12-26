@@ -4,6 +4,7 @@ extends Node3D
 const City := preload("res://scripts/city.gd")
 const Economy := preload("res://scripts/economy.gd")
 const Art := preload("res://scripts/theme.gd")
+const Interiors := preload("res://scripts/interiors.gd")
 
 const HOMES := [
 	{"id": "mare", "name": "Casa na Maré", "near": Vector2(-100, 250), "price": 1500},
@@ -61,7 +62,10 @@ func offer() -> Dictionary:
 	for home in HOMES:
 		if player.position.distance_to(gates[home.id]) < 3.0:
 			if owned(home.id):
-				return {"label": "DESCANSAR", "action": rest.bind(home.id)}
+				# With cars to look after, the house opens a panel instead.
+				if main.menu.data.garage.is_empty() and main.drive.parked_near(gates[home.id], 20.0) == null:
+					return {"label": "DESCANSAR", "action": rest.bind(home.id)}
+				return {"label": "CASA", "action": open_home.bind(home.id)}
 			var label := "CONFIRMAR" if _confirm == home.id else "COMPRAR"
 			return {"label": label, "action": buy.bind(home.id)}
 	return {}
@@ -85,6 +89,52 @@ func buy(id: String) -> void:
 			data.home = id
 			main.missions._announce("%s é sua." % home.name)
 			main.menu.save()
+
+
+func open_home(id: String) -> void:
+	for home in HOMES:
+		if home.id == id:
+			main.interiors.panel.show_panel(home.name, _home_rows.bind(id))
+
+
+func _home_rows(id: String) -> Array:
+	var rows := [["Descansar e salvar", _rest_and_close.bind(id)]]
+	var gate: Vector3 = gates[id]
+	var car: CharacterBody3D = main.drive.parked_near(gate, 20.0)
+	if car:
+		var label: String = Interiors.car_name(car.get_child(0).get_meta("car"))
+		rows.append(["Guardar na garagem: %s" % label, store.bind(car)])
+	var garage: Array = main.menu.data.garage
+	for i in garage.size():
+		rows.append(["Retirar %s" % Interiors.car_name(garage[i].model), take_out.bind(id, i)])
+	return rows
+
+
+func _rest_and_close(id: String) -> void:
+	main.interiors.panel.close()
+	rest(id)
+
+
+## Keeps the car and its parts. A car already in the garage just goes back in.
+func store(car: CharacterBody3D) -> void:
+	var garage: Array = main.menu.data.garage
+	if not car.has_meta("entry"):
+		if garage.size() >= Interiors.GARAGE_LIMIT:
+			main.interiors.panel.say("Sua garagem está cheia (%d carros)." % Interiors.GARAGE_LIMIT)
+			return
+		garage.append({"model": car.get_child(0).get_meta("car"), "tune": car.get_meta("tune").duplicate()})
+	main.drive.stow(car)
+	main.interiors.panel.say("Carro guardado.")
+	main.menu.save()
+
+
+func take_out(id: String, index: int) -> void:
+	var gate: Vector3 = gates[id]
+	for along in [Vector3.RIGHT, Vector3.BACK]:
+		if main.drive.deliver(main.menu.data.garage[index], gate, along):
+			main.interiors.panel.say("O carro está na frente da casa.")
+			return
+	main.interiors.panel.say("Não há espaço aqui agora.")
 
 
 func rest(id: String) -> void:
