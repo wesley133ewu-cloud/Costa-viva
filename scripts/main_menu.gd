@@ -31,7 +31,6 @@ var _list := VBoxContainer.new()
 var _scroll := ScrollContainer.new()
 var _fade := ColorRect.new()
 var _pause_button: Button
-var _map_button: Button
 var _font: Font
 var _backdrop := Backdrop.new()
 var _logo := Control.new()
@@ -104,23 +103,12 @@ func _ready() -> void:
 	_fade.modulate.a = 0.0
 	add_child(_fade)
 
-	_map_button = _button("MAPA", open_map, 34)
-	_map_button.focus_mode = Control.FOCUS_NONE
-	_map_button.anchor_left = 1.0
-	_map_button.anchor_right = 1.0
-	_map_button.offset_left = -330
-	_map_button.offset_right = -184
-	_map_button.offset_top = 22
-	_map_button.offset_bottom = 76
-	add_child(_map_button)
-
 	_set_playing(false)
 	show_screen("home")
 
 
 func show_buttons(shown: bool) -> void:
 	_pause_button.visible = shown
-	_map_button.visible = shown
 
 
 func open_map() -> void:
@@ -238,8 +226,6 @@ func _set_playing(playing: bool) -> void:
 	is_playing = playing
 	_layer.visible = not playing
 	_pause_button.visible = playing
-	if _map_button:
-		_map_button.visible = playing
 	main.set_playing(playing)
 
 
