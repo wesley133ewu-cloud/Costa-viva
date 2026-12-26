@@ -5,7 +5,7 @@ const NAMES := {"folego": "Fôlego", "forca": "Força", "direcao": "Direção", 
 
 
 static func level(data: Dictionary, key: String) -> float:
-	return data.stats.get(key, 0.0)
+	return clampf(data.stats.get(key, 0.0), 0.0, 100.0)
 
 
 static func train(data: Dictionary, key: String, amount: float) -> void:

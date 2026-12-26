@@ -178,7 +178,7 @@ func _leave() -> void:
 	main.drive.active = true
 	main.controls.set_active(true)
 	main.hud.visible = true
-	main.menu.show_buttons(true)
+	main.menu.show_buttons(main.menu.is_playing)
 
 
 func _unhandled_input(event: InputEvent) -> void:

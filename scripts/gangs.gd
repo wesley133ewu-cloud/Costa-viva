@@ -139,8 +139,10 @@ func _revive(member: Dictionary) -> void:
 func _physics_process(delta: float) -> void:
 	for member in members:
 		var body: CharacterBody3D = member.body
-		# A conquered crew leaves the streets.
-		var gone: bool = member.gang < GANGS.size() and GANGS[member.gang][0] in taken
+		# Cools down even when downed or far away, or it would keep holding an attack slot.
+		member.cooldown = maxf(member.cooldown - delta, 0.0)
+		# A conquered crew leaves the streets, after lying there for a moment.
+		var gone: bool = member.gang < GANGS.size() and GANGS[member.gang][0] in taken and member.wait < 27.0
 		var near := not gone and body.position.distance_to(player.position) < ACTIVE_DISTANCE
 		body.visible = near
 		member.animation.active = near
@@ -156,7 +158,6 @@ func _physics_process(delta: float) -> void:
 		if not near:
 			member.hostile = false
 			continue
-		member.cooldown = maxf(member.cooldown - delta, 0.0)
 		if body.position.distance_to(member.home) > 45.0:
 			member.hostile = false
 			member.goal = member.home

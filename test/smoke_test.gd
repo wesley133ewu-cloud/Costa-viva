@@ -896,6 +896,30 @@ func _test_turf(main: Node) -> void:
 			await physics_frame
 	_check(chain == [false, false, true], "the third punch in a row is the finisher")
 	player.finisher = false
+	# Two fighters downed mid-swing must not stop the rest of the crew from hitting back.
+	player.position = gangs.GANGS[1][1] + Vector3(0, 0.3, 0)
+	await _frames(20)
+	var crew: Array = gangs.members.filter(func(m): return m.gang == 1)
+	for i in 2:
+		crew[i].cooldown = 1.3
+		crew[i].health = 0
+		crew[i].wait = 30.0
+	crew[2].hostile = true
+	crew[2].body.position = player.position + Vector3(0, 0, 0.8)
+	player.health = 100.0
+	await _frames(120)
+	_check(player.health < 100.0, "downed fighters free their turn to swing")
+	gangs.reset()
+	player.health = 100.0
+	# Pausing with a panel open leaves only the pause menu.
+	main.interiors.panel.show_panel("teste", func(): return [])
+	main.menu.pause()
+	_check(not main.interiors.panel.open and not main.menu._pause_button.visible, "pausing closes shop panels and hides the buttons")
+	main.menu.resume()
+	data.stats.forca = 1000.0
+	_check(Stats.level(data, "forca") == 100.0, "skills stay within limits")
+	data.stats.forca = 0.0
+	_check(not main.drive.deliver({"model": "inexistente", "tune": {}}, player.position, Vector3.RIGHT), "an unknown car is not delivered")
 	var money := int(data.money)
 	player.position = gangs.GANGS[0][1] + Vector3(0, 0.3, 0)
 	await _frames(20)

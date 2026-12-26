@@ -199,6 +199,8 @@ func restore(saved: Variant) -> void:
 
 ## Parks a car from the garage near `at`, facing `along`. False when there is no room.
 func deliver(entry: Dictionary, at: Vector3, along: Vector3) -> bool:
+	if not entry.model in City.CARS:
+		return false
 	var out: CharacterBody3D
 	for other in _cars:
 		if other.has_meta("entry") and is_same(other.get_meta("entry"), entry):

@@ -100,7 +100,8 @@ func close() -> void:
 		_closed.call()
 	main.controls.set_active(true)
 	main.hud.visible = true
-	main.menu.show_buttons(true)
+	# Closing because the game paused must not put the buttons over the menu.
+	main.menu.show_buttons(main.menu.is_playing)
 
 
 func _unhandled_input(event: InputEvent) -> void:

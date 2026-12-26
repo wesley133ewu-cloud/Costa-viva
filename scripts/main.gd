@@ -281,9 +281,12 @@ func set_playing(playing: bool) -> void:
 		drive.active = playing
 		audio.pause_engine(not playing)
 	player.model_animation_player.speed_scale = 1.0 if playing else 0.0
-	# A shop panel left open would cover the menu.
-	if not playing and interiors:
-		interiors.panel.close()
+	# A shop or workshop panel left open would cover the menu.
+	if not playing:
+		if interiors:
+			interiors.panel.close()
+		if tuning:
+			tuning.cancel()
 	controls.set_active(playing)
 	hud.visible = playing
 	camera_rig.orbiting = not playing
