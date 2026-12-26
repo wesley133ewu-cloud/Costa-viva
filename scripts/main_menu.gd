@@ -85,6 +85,7 @@ func _ready() -> void:
 	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(_notice)
 
+	# The map is opened by tapping the radar in the HUD.
 	_pause_button = _button("PAUSAR", pause)
 	_pause_button.focus_mode = Control.FOCUS_NONE
 	_pause_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
