@@ -13,6 +13,7 @@ const Life := preload("res://scripts/life.gd")
 
 const UNIFORM := "res://assets/characters/hero/npc_police.png"
 const THRESHOLDS: Array[int] = [1, 3, 6, 10, 15] # Heat needed for each star.
+const SCENE_RADIUS := 25.0
 const CARS_PER_STAR: Array[int] = [1, 1, 2, 2, 3, 4] # Index 0 is the patrol.
 const FOOT_PER_STAR: Array[int] = [0, 1, 2, 3, 4, 4]
 const CRIMES := {"agressão": 1, "roubo": 1, "atropelamento": 2, "batida": 2, "policial": 3}
@@ -144,6 +145,9 @@ func _watch(delta: float) -> void:
 	if seen:
 		unseen = 0.0
 		last_seen = at
+		return
+	# Staying at the scene is not an escape: the cars on the way will get there.
+	if Vector2(at.x - last_seen.x, at.z - last_seen.z).length() < SCENE_RADIUS:
 		return
 	unseen += delta
 	if unseen > 8.0 + 3.0 * stars():
