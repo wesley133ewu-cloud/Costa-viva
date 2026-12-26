@@ -27,6 +27,7 @@ const Interiors := preload("res://scripts/interiors.gd")
 const Stats := preload("res://scripts/stats.gd")
 
 const MAP_VERSION := 4.0
+const TURF_RATE := 25 # Per minute of play.
 
 var city: City
 var gangs: Gangs
@@ -102,6 +103,7 @@ func _ready() -> void:
 	add_child(life)
 	player.punched.connect(gangs.punch)
 	gangs.landed.connect(_train_fight)
+	gangs.turf_taken.connect(_take_turf)
 	player.punched.connect(func(origin: Vector3, _forward: Vector3): life.scare(origin))
 	player.stepped.connect(audio.footstep)
 	player.knocked_out.connect(func(): menu.die.call_deferred())
@@ -207,6 +209,28 @@ func _end_story() -> void:
 	missions.start("m1")
 
 
+func _take_turf(turf: String) -> void:
+	Stats.train(menu.data, "respeito", 10.0)
+	menu.data.business["turf_" + turf] = menu.data.play_time
+	missions._announce("Território %s é seu. Volte para receber a sua parte." % turf)
+	menu.save()
+
+
+## A conquered turf pays up whenever the player walks through it, up to ten minutes' worth.
+func _collect_turf() -> void:
+	var turf := gangs.turf_at(player.position)
+	if not turf in menu.data.turf:
+		return
+	var minutes := int((menu.data.play_time - menu.data.business.get("turf_" + turf, menu.data.play_time)) / 60.0)
+	if minutes < 1:
+		return
+	var amount := mini(minutes, 10) * TURF_RATE
+	menu.data.business["turf_" + turf] = menu.data.play_time
+	Economy.earn(menu.data, amount)
+	missions._announce("Parte do território %s: +R$ %d" % [turf, amount])
+	menu.save()
+
+
 func _train_fight(knocked_out: bool) -> void:
 	Stats.train(menu.data, "forca", 0.4)
 	if knocked_out:
@@ -296,6 +320,7 @@ func restore(data: Dictionary) -> void:
 		player.position = City.SPAWN
 	player.velocity = Vector3.ZERO
 	player.health = 100.0
+	gangs.taken = data.turf
 	gangs.reset()
 	_last_position = player.position
 	player.dress(data.outfit, data.hair, data.tint)
@@ -350,6 +375,7 @@ func _physics_process(delta: float) -> void:
 	player.toughness = Stats.damage_taken(menu.data)
 	_last_position = player.position
 	menu.data.play_time += delta
+	_collect_turf()
 	menu.data.distance += step.length()
 	if player.consume_jumped():
 		menu.data.jumps += 1.0

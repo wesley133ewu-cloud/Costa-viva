@@ -106,6 +106,12 @@ func consume_horn() -> bool:
 	return horn
 
 
+## Held down to guard; jumping while guarding rolls away.
+func is_blocking() -> bool:
+	return "block" in _holds.values() or Input.is_action_pressed("block")
+
+
+## On foot it is the guard button, at the wheel the horn.
 func _horn_center() -> Vector2:
 	return Vector2(size.x - 310, size.y - 280)
 
@@ -198,6 +204,8 @@ func _press(finger: int, at: Vector2) -> void:
 				_holds[finger] = name
 		if not _holds.has(finger) and _look_finger == -1:
 			_look_finger = finger
+	elif at.distance_to(_horn_center()) <= BUTTON_RADIUS:
+		_holds[finger] = "block"
 	elif at.distance_to(_jump_center()) <= BUTTON_RADIUS:
 		_jump = true
 	elif at.distance_to(_punch_center()) <= BUTTON_RADIUS:
@@ -251,6 +259,7 @@ func _draw() -> void:
 	_draw_button(_jump_center(), Settings.t("PULAR"), false)
 	_draw_button(_punch_center(), Settings.t("SOCO"), false)
 	_draw_button(_run_center(), Settings.t("CORRER"), _run)
+	_draw_button(_horn_center(), Settings.t("DEFESA"), "block" in _holds.values())
 
 
 func _draw_button(center: Vector2, label: String, active: bool) -> void:

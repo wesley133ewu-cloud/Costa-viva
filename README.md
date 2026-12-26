@@ -61,6 +61,13 @@ e texturas pequenas pintadas por `tools/make_textures.py`.
 O Morro do Mirante fica ao norte e a praia ao sul. Duas gangues (Maré e Ladeira) revidam quando
 levam soco; três socos derrubam um membro.
 
+## Luta e território
+- Três socos seguidos fecham um combo; o terceiro vale por dois.
+- **DEFESA** (tecla Q) segura o golpe. Defendendo, **PULAR** rola para longe.
+- No máximo dois inimigos batem ao mesmo tempo.
+- Derrube os quatro de uma gangue de uma vez para tomar o território: ele passa a pagar R$ 25 por minuto
+  de jogo (até 10 minutos acumulados) quando você passa por lá.
+
 ## Polícia e procurado (`scripts/police.gd`)
 - Crime só conta se alguém viu: viatura ou policial por perto, ou um pedestre (soco, atropelamento, roubar carro do trânsito).
 - 1 a 5 estrelas. Mais estrelas trazem mais viaturas e policiais, mais rápidos. Com 1 ou 2 estrelas eles prendem; com 3 ou mais, batem.
@@ -103,5 +110,5 @@ Toque em **ENTRAR** na porta (marcadores roxos no mapa) e use o botão no balcã
 - **Novo jogo** abre com a chegada no aeroporto (botão PULAR CENA, Esc ou Start pulam).
 
 ## Falta fazer
-Disputa de território, esquiva e defesa no combate, motos e caminhões, dano e combustível dos veículos, clima,
+Gangues tentando retomar território, inimigos com estilos diferentes, motos e caminhões, dano e combustível dos veículos, clima,
 mais atividades secundárias, sons dentro das lojas e otimização por setores. Nada foi validado em um celular de verdade.

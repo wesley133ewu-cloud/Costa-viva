@@ -9,6 +9,7 @@ const ACTIONS := {
 	"map": [KEY_M, "Abrir mapa"],
 	"talk": [KEY_R, "Ação / conversar"],
 	"horn": [KEY_H, "Buzina"],
+	"block": [KEY_Q, "Defender"],
 }
 const CHOICES := {"quality": 3, "resolution": 3, "textures": 3, "distance": 3}
 const DEFAULTS := {"quality": 2, "resolution": 2, "textures": 2, "distance": 1,
@@ -128,7 +129,7 @@ static func _apply_input() -> void:
 		"look_up": [JOY_AXIS_RIGHT_Y, -1.0], "look_down": [JOY_AXIS_RIGHT_Y, 1.0],
 		"look_left": [JOY_AXIS_RIGHT_X, -1.0], "look_right": [JOY_AXIS_RIGHT_X, 1.0]}
 	var buttons := {"jump": [JOY_BUTTON_A], "run": [JOY_BUTTON_X, JOY_BUTTON_RIGHT_SHOULDER],
-		"punch": [JOY_BUTTON_B], "interact": [JOY_BUTTON_Y], "pause": [JOY_BUTTON_START], "map": [JOY_BUTTON_BACK], "talk": [JOY_BUTTON_LEFT_SHOULDER], "horn": [JOY_BUTTON_LEFT_STICK]}
+		"punch": [JOY_BUTTON_B], "interact": [JOY_BUTTON_Y], "pause": [JOY_BUTTON_START], "map": [JOY_BUTTON_BACK], "talk": [JOY_BUTTON_LEFT_SHOULDER], "horn": [JOY_BUTTON_LEFT_STICK], "block": [JOY_BUTTON_RIGHT_STICK]}
 	for action in ACTIONS.keys() + ["look_up", "look_down", "look_left", "look_right", "pause"]:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action, 0.2)

@@ -49,6 +49,10 @@ func places() -> Array:
 	var goal: Variant = main.missions.target()
 	if goal != null:
 		list.append({"name": "Objetivo", "at": goal, "color": Color("ffdf40")})
+	for gang in main.gangs.GANGS:
+		var mine: bool = gang[0] in main.menu.data.turf
+		list.append({"name": "%s %s" % ["Seu território" if mine else "Gangue", gang[0]], "at": Vector2(gang[1].x, gang[1].z),
+			"color": Color("7ae06a") if mine else Color("e0463c")})
 	for home in main.properties.HOMES:
 		var gate: Vector3 = main.properties.gates[home.id]
 		list.append({"name": home.name, "at": Vector2(gate.x, gate.z), "color": Color("7ae06a")})

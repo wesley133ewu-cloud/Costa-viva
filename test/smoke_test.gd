@@ -94,6 +94,7 @@ func _run() -> void:
 	await _test_campaign(main)
 	await _test_police(main)
 	await _test_interiors(main)
+	await _test_turf(main)
 	var Hud := load("res://scripts/hud.gd")
 	_check(Hud.clock(PI / 2.0) == "12:00" and Hud.clock(0.0) == "06:00", "HUD clock follows the sun")
 	print("FAILED: %d" % _failures if _failures else "ALL OK")
@@ -862,6 +863,57 @@ func _test_interiors(main: Node) -> void:
 	Save.write(2, broken)
 	var cleaned := Save.read(2)
 	_check(cleaned.garage.is_empty() and cleaned.stats.is_empty() and cleaned.outfits.is_empty() and cleaned.business.is_empty(), "odd values in a save are dropped")
+
+
+## Guard, roll, combo and taking a gang's turf.
+func _test_turf(main: Node) -> void:
+	main.menu.new_game(2)
+	await _frames(30)
+	var player = main.player
+	var gangs = main.gangs
+	var data: Dictionary = main.menu.data
+	main.controls._holds[99] = "block"
+	await _frames(10)
+	_check(player.blocking, "holding the button guards")
+	player.health = 100.0
+	player.take_damage(50.0)
+	_check(player.health == 90.0, "a guard takes most of a blow")
+	var from: Vector3 = player.position
+	main.controls._jump = true
+	await _frames(10)
+	player.take_damage(50.0)
+	_check(player.health == 90.0 and player.model_animation_player.current_animation == "Roll", "a roll is out of reach")
+	await _frames(40)
+	_check(player.position.distance_to(from) > 1.5 and player.is_on_floor(), "and covers some ground")
+	main.controls._holds.erase(99)
+	await _frames(10)
+	var chain := []
+	for i in 3:
+		main.controls._punch = true
+		await _frames(2)
+		chain.append(player.finisher)
+		while player._punch_left > 0.0:
+			await physics_frame
+	_check(chain == [false, false, true], "the third punch in a row is the finisher")
+	player.finisher = false
+	var money := int(data.money)
+	player.position = gangs.GANGS[0][1] + Vector3(0, 0.3, 0)
+	await _frames(20)
+	for member in gangs.members.filter(func(m): return m.gang == 0):
+		for i in 3:
+			gangs.punch(member.body.position - Vector3(0, 0, 1), Vector3(0, 0, 1))
+	_check(data.turf == ["Maré"] and Stats.level(data, "respeito") >= 10.0, "downing the whole crew takes the turf")
+	data.play_time += 3600.0
+	await _frames(10)
+	_check(int(data.money) == money + 250, "the turf pays when visited, up to its limit")
+	player.health = 100.0
+	await _frames(2400)
+	_check(player.health == 100.0 and not gangs.any_hostile()
+		and gangs.members.filter(func(m): return m.gang == 0).all(func(m): return not m.body.visible), "the beaten crew stays gone")
+	main.menu.save()
+	main.menu.load_slot(2)
+	await _frames(10)
+	_check(main.menu.data.turf == ["Maré"] and main.gangs.taken == ["Maré"], "the turf is kept in the save")
 
 
 ## Keeps a pedestrian standing where the test wants them.

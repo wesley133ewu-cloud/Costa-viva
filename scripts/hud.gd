@@ -37,7 +37,8 @@ func _process(delta: float) -> void:
 	var district := City.district_name(player.position.z)
 	var turf: String = gangs.turf_at(player.position)
 	if not turf.is_empty():
-		district = "%s %s" % [Settings.t("TERRITÓRIO"), turf.to_upper()]
+		var mine: bool = main.menu != null and turf in main.menu.data.turf
+		district = "%s %s%s" % [Settings.t("TERRITÓRIO"), turf.to_upper(), " (SEU)" if mine else ""]
 	var street := Roads.street_name(player.position)
 	if turf.is_empty() and not street.is_empty():
 		district = "%s - %s" % [street, district]

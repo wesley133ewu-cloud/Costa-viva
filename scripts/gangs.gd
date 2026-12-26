@@ -2,6 +2,7 @@ extends Node3D
 ## Two original street gangs: they hang around their turf and fight back when punched.
 
 signal landed(knocked_out: bool)
+signal turf_taken(turf: String)
 
 const Hero := preload("res://scripts/hero_model.gd")
 
@@ -17,6 +18,7 @@ const GANGS := [
 
 var player: CharacterBody3D
 var members: Array[Dictionary] = []
+var taken: Array = [] # Turfs the player has won; the same array the save keeps.
 var _clips := {}
 
 
@@ -110,7 +112,7 @@ func punch(origin: Vector3, forward: Vector3) -> void:
 			closest = distance
 	if target.is_empty():
 		return
-	target.health -= 1
+	target.health -= 2 if player.finisher else 1
 	landed.emit(target.health <= 0)
 	for member in members:
 		if member.gang == target.gang:
@@ -118,6 +120,10 @@ func punch(origin: Vector3, forward: Vector3) -> void:
 	if target.health <= 0:
 		target.wait = 30.0
 		target.animation.play("Death01", 0.1)
+		# The whole crew down at once loses the turf. Mission squads own none.
+		if target.gang < GANGS.size() and members.all(func(m): return m.gang != target.gang or m.health <= 0):
+			taken.append(GANGS[target.gang][0])
+			turf_taken.emit(GANGS[target.gang][0])
 
 
 func _revive(member: Dictionary) -> void:
@@ -133,9 +139,15 @@ func _revive(member: Dictionary) -> void:
 func _physics_process(delta: float) -> void:
 	for member in members:
 		var body: CharacterBody3D = member.body
-		var near := body.position.distance_to(player.position) < ACTIVE_DISTANCE
+		# A conquered crew leaves the streets.
+		var gone: bool = member.gang < GANGS.size() and GANGS[member.gang][0] in taken
+		var near := not gone and body.position.distance_to(player.position) < ACTIVE_DISTANCE
 		body.visible = near
 		member.animation.active = near
+		if gone:
+			member.health = 0
+			member.hostile = false
+			continue
 		if member.health <= 0:
 			member.wait -= delta
 			if member.wait <= 0.0:
@@ -157,7 +169,9 @@ func _physics_process(delta: float) -> void:
 		if distance < (1.2 if member.hostile else 0.5):
 			speed = 0.0
 			clip = _clips.idle
-			if member.hostile and member.cooldown == 0.0 and absf(player.position.y - body.position.y) < 1.5:
+			# Only two swing at once; the rest wait for an opening.
+			if member.hostile and member.cooldown == 0.0 and absf(player.position.y - body.position.y) < 1.5 \
+					and members.filter(func(m): return m.cooldown > 0.0).size() < 2:
 				member.cooldown = 1.3
 				player.take_damage(member.get("damage", DAMAGE))
 			elif not member.hostile and randf() < delta * 0.25:
