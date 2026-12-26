@@ -1,10 +1,13 @@
 extends Node3D
 ## Pedestrians and traffic recycled around the player.
-# shortcut: pedestrians still walk in straight lines and ignore the lights.
+# shortcut: pedestrians walk straight lines and do not go into buildings.
+
+signal honked
 
 const City := preload("res://scripts/city.gd")
 const Hero := preload("res://scripts/hero_model.gd")
 const Roads := preload("res://scripts/roads.gd")
+const Look := preload("res://scripts/look.gd")
 
 const STOP := 9.5 # Meters before the middle of a crossing.
 
@@ -13,7 +16,11 @@ const CARS := 12
 const LANE := 3.5
 const SIDEWALK := 8.8
 const KEEP := 110.0
-const SHIRTS: Array[String] = ["", "res://assets/characters/hero/gang_mare.png", "res://assets/characters/hero/gang_ladeira.png"]
+const CLOSE := 45.0 # Traffic nearer than this has wheels that turn.
+const SEEN := 60.0 # Passers-by are drawn up to here, and animated a little further.
+# Outfit, hair and hair colour of the passers-by.
+const LOOKS := [["", "curto", "castanho"], ["praia", "", ""], ["social", "curto", "preto"], ["noite", "black", "preto"],
+	["atleta", "", ""], ["rubro", "curto", "loiro"], ["praia", "black", "castanho"], ["social", "", ""], ["", "curto", "ruivo"]]
 
 var player: Node3D
 var city: City
@@ -35,28 +42,37 @@ func _ready() -> void:
 		# Not everyone is the same height or build.
 		var girth := _rng.randf_range(0.9, 1.1)
 		model.scale *= Vector3(girth, _rng.randf_range(0.93, 1.06), girth)
-		var shirt := SHIRTS[i % SHIRTS.size()]
+		add_child(model)
+		var look: Array = LOOKS[i % LOOKS.size()]
+		Look.apply(model, look[0], look[1], look[2])
 		for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mesh.visibility_range_end = 70.0
-			for surface in mesh.mesh.get_surface_count():
-				var material := mesh.mesh.surface_get_material(surface)
-				if shirt != "" and material.resource_name == "MI_Superhero_Male":
-					var copy: StandardMaterial3D = material.duplicate()
-					copy.albedo_texture = load(shirt)
-					mesh.set_surface_override_material(surface, copy)
-		add_child(model)
+			mesh.visibility_range_end = SEEN
 		people.append({"node": model, "way": Vector3.FORWARD, "speed": _rng.randf_range(1.1, 1.7),
 			"animation": model.find_children("*", "AnimationPlayer", true, false)[0], "clip": built.clips.walk,
-			"run": built.clips.get("run", built.clips.walk), "idle": built.clips.idle, "panic": 0.0, "down": 0.0})
+			"run": built.clips.get("run", built.clips.walk), "idle": built.clips.idle, "panic": 0.0, "down": 0.0, "rest": 0.0})
 	template.free()
 	for i in CARS:
 		var body := AnimatableBody3D.new()
 		body.sync_to_physics = false
-		var model := MeshInstance3D.new()
 		var car_name: String = City.CARS[i % City.CARS.size()]
-		model.mesh = city.car_mesh(car_name)
-		body.add_child(model)
+		var far := MeshInstance3D.new()
+		far.mesh = city.car_mesh(car_name)
+		far.visibility_range_begin = CLOSE
+		body.add_child(far)
+		var split := city.car_split(car_name)
+		var near := MeshInstance3D.new()
+		near.mesh = split.body
+		near.visibility_range_end = CLOSE
+		body.add_child(near)
+		var axles: Array[MeshInstance3D] = []
+		for part: Dictionary in split.axles:
+			var axle := MeshInstance3D.new()
+			axle.mesh = part.mesh
+			axle.position = part.at
+			axle.visibility_range_end = CLOSE
+			body.add_child(axle)
+			axles.append(axle)
 		var shape := BoxShape3D.new()
 		shape.size = Vector3(1.9, 1.5, 4.3)
 		var collider := CollisionShape3D.new()
@@ -66,7 +82,8 @@ func _ready() -> void:
 		var lights := _car_lights()
 		body.add_child(lights)
 		add_child(body)
-		cars.append({"lights": lights, "node": body, "name": car_name, "way": Vector3.FORWARD, "speed": _rng.randf_range(6.0, 9.0)})
+		cars.append({"lights": lights, "node": body, "name": car_name, "way": Vector3.FORWARD, "speed": _rng.randf_range(6.0, 9.0),
+			"axles": axles, "spin": 0.0, "honked": false})
 	for person in people:
 		_place(person, SIDEWALK, false, 8.0)
 	for car in cars:
@@ -88,6 +105,7 @@ func scare(origin: Vector3, radius := 14.0) -> void:
 			if person.way.dot(node.position - origin) < 0.0:
 				person.way = -person.way
 			person.panic = 4.0
+			person.rest = 0.0
 
 
 ## A punch or a bumper: whoever is in reach goes down, and later gets up and runs.
@@ -165,12 +183,24 @@ func _physics_process(delta: float) -> void:
 	for i in PEOPLE:
 		var person := people[i]
 		var node: Node3D = person.node
+		# Set before any early exit: an unanimated body seen from afar stands with open arms.
+		# The camera sits behind the player, so this reaches past the drawing distance.
+		person.animation.active = node.position.distance_to(player.position) < SEEN + 10.0
 		if person.down > 0.0:
 			person.down -= delta
 			person.panic = 4.0
 			continue
 		person.panic = maxf(person.panic - delta, 0.0)
 		var scared: bool = person.panic > 0.0
+		# Now and then someone stops for a while.
+		if person.rest > 0.0 and not scared:
+			person.rest -= delta
+			if node.position.distance_to(player.position) > KEEP:
+				person.rest = 0.0
+			else:
+				if person.animation.current_animation != person.idle:
+					person.animation.play(person.idle, 0.3)
+				continue
 		var next: Vector3 = person.flat + person.way * person.speed * (2.8 if scared else 1.0) * delta
 		if next.distance_to(player.position) > KEEP or not open_street(next, person.way):
 			_place(person, SIDEWALK, false, 35.0)
@@ -183,10 +213,11 @@ func _physics_process(delta: float) -> void:
 			continue
 		next.y = 0.0 if on_road else City.CURB
 		person.flat = next
+		if not on_road and not scared and _rng.randf() < delta * 0.03:
+			person.rest = _rng.randf_range(2.0, 7.0)
 		node.position = City._lifted(next)
 		node.rotation.y = City.turned(next, atan2(person.way.x, person.way.z))
 		var animation: AnimationPlayer = person.animation
-		animation.active = next.distance_to(player.position) < 60.0
 		var clip: String = person.run if scared else person.clip
 		if animation.current_animation != clip:
 			animation.play(clip, 0.2)
@@ -250,8 +281,13 @@ func _drive_car(index: int, delta: float) -> void:
 		return
 	if _blocked(index):
 		car.stuck += delta
+		# The driver loses patience with whoever stands in the way, once per stop.
+		if car.stuck > 1.5 and not car.honked and node.position.distance_to(player.position) < 9.0:
+			car.honked = true
+			honked.emit()
 		return
 	car.stuck = 0.0
+	car.honked = false
 	var step: float = car.speed * delta
 	var next: Vector3
 	if car.turn.is_empty():
@@ -292,6 +328,10 @@ func _drive_car(index: int, delta: float) -> void:
 	var yaw := atan2(moved.x, moved.z) if Vector2(moved.x, moved.z).length() > 0.001 else node.rotation.y
 	var pitch := atan2(moved.y, Vector2(moved.x, moved.z).length()) if moved.length() > 0.001 else 0.0
 	node.transform = Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -pitch), next)
+	if next.distance_to(player.position) < CLOSE + 20.0:
+		car.spin = fmod(car.spin + moved.length() / 0.3, TAU)
+		for axle: MeshInstance3D in car.axles:
+			axle.rotation.x = car.spin
 
 
 ## Brakes for the player and for cars ahead. Crossing cars yield by index so they never deadlock.

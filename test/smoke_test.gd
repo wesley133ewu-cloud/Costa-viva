@@ -95,6 +95,7 @@ func _run() -> void:
 	await _test_police(main)
 	await _test_interiors(main)
 	await _test_turf(main)
+	await _test_damage(main)
 	var Hud := load("res://scripts/hud.gd")
 	_check(Hud.clock(PI / 2.0) == "12:00" and Hud.clock(0.0) == "06:00", "HUD clock follows the sun")
 	print("FAILED: %d" % _failures if _failures else "ALL OK")
@@ -1033,6 +1034,85 @@ func _test_police(main: Node) -> void:
 func _layout() -> void:
 	for n in 3:
 		await process_frame
+
+
+func _test_damage(main: Node) -> void:
+	main.menu.new_game(2)
+	await _frames(30)
+	var life = main.life
+	var drive = main.drive
+	var data: Dictionary = main.menu.data
+	_check(life.cars[0].axles.size() == 2 and life.cars[0].axles[0].position.z > life.cars[0].axles[1].position.z,
+		"traffic cars have two turning axles")
+	await _frames(600)
+	_check(life.cars.any(func(c): return c.spin != 0.0), "traffic wheels turn")
+	var shown: Array = life.cars.filter(func(c): return c.node.visible)
+	var honks := [0]
+	life.honked.connect(func(): honks[0] += 1)
+	main.player.position = shown[0].node.position + shown[0].node.basis.z * 5.0
+	await _frames(200)
+	_check(honks[0] >= 1, "a blocked driver honks")
+	var outfits := {}
+	for person in life.people:
+		for mesh: MeshInstance3D in person.node.find_children("*", "MeshInstance3D", true, false):
+			if not mesh.has_meta("hair"):
+				outfits[mesh.get_surface_override_material(0)] = true
+	_check(outfits.size() > 3, "passers-by wear different clothes")
+	_check(life.people.all(func(p): return p.node.position.distance_to(main.player.position) > 65.0 or p.animation.active),
+		"every passer-by in sight is animated")
+	var walker: Dictionary = life.people[4]
+	_stand(walker, main.player.position + Vector3(6, 0, 6))
+	walker.panic = 0.0
+	walker.rest = 3.0
+	var spot: Vector3 = walker.flat
+	await _frames(30)
+	_check(walker.flat == spot and walker.animation.current_animation == walker.idle, "a passer-by can stop for a while")
+
+	main.player.position = City.SPAWN
+	data.garage = [{"model": City.CARS[0], "tune": {}}]
+	_check(drive.deliver(data.garage[0], City.SPAWN + Vector3(3, 0, 0), Vector3.BACK), "a garage car is brought out")
+	var car: CharacterBody3D = drive._cars.back()
+	drive.enter({"own": car})
+	await _frames(60)
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = Vector3(8, 4, 1)
+	wall.add_child(shape)
+	wall.position = car.position + car.basis.z * 6.0 + Vector3(0, 1.5, 0)
+	wall.rotation.y = car.rotation.y
+	main.add_child(wall)
+	drive.speed = 22.0
+	await _frames(40)
+	wall.queue_free()
+	var dent: float = car.get_meta("damage", 0.0)
+	_check(dent > 5.0 and data.garage[0].damage == dent, "a crash damages the car and its garage entry")
+	drive.hurt(car, 90.0)
+	await _frames(3)
+	_check(drive._smoke.emitting and drive.condition(90.0) < 0.7 and drive.condition(0.0) == 1.0, "a wreck smokes and loses power")
+	_check(drive.snapshot().damage == 90.0, "damage goes into the save")
+	drive.speed = 0.0
+	data.money = 1000.0
+	main.tuning.open_shop()
+	main.tuning.repair()
+	_check(car.get_meta("damage") == 0.0 and data.money == 550.0 and not main.tuning._repair.visible, "the workshop repairs for a price")
+	main.tuning.cancel()
+	drive.hurt(car, 30.0)
+	drive.leave()
+	main.properties.store(car)
+	await _frames(3)
+	drive.deliver(data.garage[0], City.SPAWN + Vector3(3, 0, 0), Vector3.BACK)
+	_check(drive._cars.back().get_meta("damage", 0.0) == 30.0, "a stored car comes back as it was")
+
+	main.police.heat = 7
+	main.capture(data)
+	main.police.reset()
+	main.restore(data)
+	_check(main.police.heat == 7, "a loaded save keeps the wanted level")
+	main.police.reset()
+	var odd := {"heat": "muito"}
+	Save._clean(odd)
+	_check(odd.heat == 0.0, "a strange wanted level is cleared")
 
 
 func _frames(count: int) -> void:

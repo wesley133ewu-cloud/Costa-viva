@@ -1,6 +1,6 @@
 extends Node3D
 ## Entering, driving and leaving cars: parked ones, traffic and the ones the player left behind.
-# shortcut: arcade handling on two spheres, no suspension or visual damage yet.
+# shortcut: arcade handling on two spheres, no suspension; damage scratches and smokes but does not dent.
 
 const City := preload("res://scripts/city.gd")
 const CarModel := preload("res://scripts/car_model.gd")
@@ -17,6 +17,7 @@ const DRAG := 4.0
 const TURN_RATE := 1.9
 const GRAVITY := 18.0
 const KEPT := 8
+const CRASH_MIN := 6.0 # Slower knocks leave no mark.
 
 var main: Node
 var player: CharacterBody3D
@@ -35,6 +36,7 @@ var _last: CharacterBody3D
 var _spin := 0.0
 var _steer := 0.0
 var _headlight := SpotLight3D.new()
+var _smoke := CPUParticles3D.new()
 
 
 func _ready() -> void:
@@ -44,6 +46,47 @@ func _ready() -> void:
 	_headlight.light_color = Color(1.0, 0.94, 0.8)
 	_headlight.visible = false
 	add_child(_headlight)
+	var fade := Gradient.new()
+	fade.colors = [Color.WHITE, Color(1, 1, 1, 0)]
+	var round_spot := GradientTexture2D.new()
+	round_spot.gradient = fade
+	round_spot.fill = GradientTexture2D.FILL_RADIAL
+	round_spot.fill_from = Vector2(0.5, 0.5)
+	round_spot.fill_to = Vector2(1.0, 0.5)
+	var puff := StandardMaterial3D.new()
+	puff.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	puff.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	puff.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	puff.vertex_color_use_as_albedo = true
+	puff.albedo_texture = round_spot
+	var quad := QuadMesh.new()
+	quad.material = puff
+	_smoke.mesh = quad
+	_smoke.amount = 14
+	_smoke.lifetime = 1.4
+	_smoke.emitting = false
+	_smoke.direction = Vector3.UP
+	_smoke.spread = 18.0
+	_smoke.initial_velocity_min = 0.6
+	_smoke.initial_velocity_max = 1.4
+	_smoke.gravity = Vector3(0, 0.6, 0)
+	_smoke.scale_amount_min = 0.6
+	_smoke.scale_amount_max = 1.3
+	add_child(_smoke)
+
+
+## What is left of the engine at a damage of 0..100.
+static func condition(damage: float) -> float:
+	return 0.25 if damage >= 100.0 else 1.0 - damage * 0.0045
+
+
+## Sets a car's damage; a car from the garage keeps it there too.
+func hurt(body: CharacterBody3D, damage: float) -> void:
+	damage = clampf(damage, 0.0, 100.0)
+	body.set_meta("damage", damage)
+	if body.has_meta("entry"):
+		body.get_meta("entry").damage = damage
+	CarModel.scratch(body.get_child(0), damage)
 
 
 ## New speed for a throttle of -1..1 (negative brakes, then reverses).
@@ -140,6 +183,7 @@ func leave() -> void:
 	speed = 0.0
 	car = null
 	_headlight.visible = false
+	_smoke.emitting = false
 	_entering = 0.0
 	player.stand(at)
 	main.camera_rig.follow(null)
@@ -174,7 +218,8 @@ func snapshot() -> Dictionary:
 	# Parts being tried in the garage are not saved until paid for.
 	var tune: Dictionary = tuning.before if tuning and tuning.open and _last == car else _last.get_meta("tune")
 	var saved := {"model": _last.get_child(0).get_meta("car"), "tune": tune,
-		"x": _last.position.x, "y": _last.position.y, "z": _last.position.z, "yaw": _last.rotation.y}
+		"x": _last.position.x, "y": _last.position.y, "z": _last.position.z, "yaw": _last.rotation.y,
+		"damage": _last.get_meta("damage", 0.0)}
 	if _last.has_meta("entry"):
 		saved.garage = float(main.menu.data.garage.find(_last.get_meta("entry")))
 	return saved
@@ -194,7 +239,13 @@ func restore(saved: Variant) -> void:
 	_last = _make(saved.model, Vector3(saved.x, saved.y, saved.z), saved.yaw, entry.tune if entry else saved.tune.duplicate())
 	if entry:
 		_last.set_meta("entry", entry)
+	_restore_damage(_last, entry.get("damage") if entry else saved.get("damage"))
 	_cars.append(_last)
+
+
+func _restore_damage(body: CharacterBody3D, damage: Variant) -> void:
+	if damage is float and is_finite(damage) and damage > 0.0:
+		hurt(body, damage)
 
 
 ## Parks a car from the garage near `at`, facing `along`. False when there is no room.
@@ -216,6 +267,7 @@ func deliver(entry: Dictionary, at: Vector3, along: Vector3) -> bool:
 			out.queue_free()
 		_last = _make(entry.model, spot, atan2(along.x, along.z), entry.tune)
 		_last.set_meta("entry", entry)
+		_restore_damage(_last, entry.get("damage"))
 		_cars.append(_last)
 		return true
 	return false
@@ -311,8 +363,10 @@ func _physics_process(delta: float) -> void:
 	var tune: Dictionary = car.get_meta("tune")
 	var power := 1.0 + 0.12 * CarModel.value(tune, "engine")
 	var control := (1.0 + 0.12 * CarModel.value(tune, "handling")) * Stats.steering(main.menu.data)
-	var throttle := input.y * (power if input.y > 0.0 else control)
-	speed = next_speed(speed, throttle, (TOP_SPEED if on_street else OFF_ROAD_SPEED) * power, delta)
+	var damage: float = car.get_meta("damage", 0.0)
+	var pull := power * condition(damage)
+	var throttle := input.y * (pull if input.y > 0.0 else control)
+	speed = next_speed(speed, throttle, (TOP_SPEED if on_street else OFF_ROAD_SPEED) * pull, delta)
 	# No turning while standing still; calmer steering at high speed.
 	var grip := clampf(speed / 7.0, -1.0, 1.0) / (1.0 + absf(speed) / 30.0)
 	car.rotation.y -= input.x * TURN_RATE * control * grip * delta
@@ -323,8 +377,15 @@ func _physics_process(delta: float) -> void:
 	car.move_and_slide()
 	if car.is_on_wall():
 		speed = car.get_real_velocity().dot(forward)
-		if absf(before) - absf(speed) > 6.0:
+		var blow := absf(before) - absf(speed)
+		if blow > CRASH_MIN:
 			main.audio.crash()
+			var worse := minf(damage + (blow - CRASH_MIN) * 1.5, 100.0)
+			hurt(car, worse)
+			if worse >= 100.0 and damage < 100.0:
+				main.missions._announce("O motor quebrou. Vá devagar até a oficina.")
+			elif worse >= 50.0 and damage < 50.0:
+				main.missions._announce("O carro está soltando fumaça. Passe na oficina.")
 	var model: Node3D = car.get_child(0)
 	var up := car.basis.inverse() * (car.get_floor_normal() if car.is_on_floor() else Vector3.UP)
 	var lean := Basis(Quaternion(Vector3.UP, up.normalized()))
@@ -341,6 +402,9 @@ func _physics_process(delta: float) -> void:
 	_headlight.visible = sin(main._day_phase) < -0.1
 	_headlight.position = car.position + forward * 2.3 + Vector3(0, 0.8, 0)
 	_headlight.rotation = Vector3(-0.08, car.rotation.y + PI, 0.0)
+	_smoke.emitting = damage >= 50.0
+	_smoke.color = Color(0.12, 0.11, 0.1, 0.65) if damage >= 85.0 else Color(0.55, 0.55, 0.55, 0.5)
+	_smoke.position = car.position + forward * 1.6 + Vector3(0, 1.0, 0)
 	if Water.surface(car.position.x, car.position.z) - car.position.y > 0.9:
 		# The engine drowns and the driver swims out.
 		main.audio.crash()

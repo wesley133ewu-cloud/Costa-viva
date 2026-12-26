@@ -38,7 +38,7 @@ const ENGLISH := {
 	"Torre Coastline: siga para o portão 2. Bem-vindos.": "Coastline Tower: taxi to gate 2. Welcome.",
 	"Interior": "Countryside", "Ação / conversar": "Action / talk", "Buzina": "Horn", "BUZINA": "HORN", "FALAR": "TALK", "PEGAR": "PICK UP",
 	"ENTREGAR": "DELIVER", "MISSÃO": "MISSION", "TRABALHO": "JOB", "DESCANSAR": "REST", "COMPRAR": "BUY",
-	"CONFIRMAR": "CONFIRM", "PAGAR E SAIR": "PAY AND LEAVE", "SALDO INSUFICIENTE": "NOT ENOUGH MONEY",
+	"CONSERTAR": "REPAIR", "CARRO": "CAR", "CONFIRMAR": "CONFIRM", "PAGAR E SAIR": "PAY AND LEAVE", "SALDO INSUFICIENTE": "NOT ENOUGH MONEY",
 	"DESCARTAR E SAIR": "DISCARD AND LEAVE",
 	"Dinheiro": "Money", "Missões concluídas": "Missions done", "Trabalhos feitos": "Jobs done",
 	"ENTRAR": "ENTER", "ACELERAR": "GAS", "FREIO/RÉ": "BRAKE", "Entrar/sair do carro": "Enter/leave car",

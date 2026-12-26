@@ -122,7 +122,8 @@ func store(car: CharacterBody3D) -> void:
 		if garage.size() >= Interiors.GARAGE_LIMIT:
 			main.interiors.panel.say("Sua garagem está cheia (%d carros)." % Interiors.GARAGE_LIMIT)
 			return
-		garage.append({"model": car.get_child(0).get_meta("car"), "tune": car.get_meta("tune").duplicate()})
+		garage.append({"model": car.get_child(0).get_meta("car"), "tune": car.get_meta("tune").duplicate(),
+			"damage": car.get_meta("damage", 0.0)})
 	main.drive.stow(car)
 	main.interiors.panel.say("Carro guardado.")
 	main.menu.save()

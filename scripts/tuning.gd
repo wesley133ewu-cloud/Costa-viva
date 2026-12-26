@@ -17,6 +17,7 @@ var _panel := VBoxContainer.new()
 var _buttons: Array[Button] = []
 var before := {} # The paid-for parts when the garage was opened.
 var _pay: Button
+var _repair: Button
 
 
 func _ready() -> void:
@@ -42,6 +43,7 @@ func _ready() -> void:
 	_panel.add_child(title)
 	for option in CarModel.OPTIONS:
 		_buttons.append(_button("", change.bind(option[0])))
+	_repair = _button("CONSERTAR", repair)
 	_pay = _button("SAIR DA OFICINA", close)
 	_button("DESCARTAR E SAIR", cancel)
 	visible = false
@@ -92,6 +94,10 @@ func _refresh() -> void:
 			"  (R$ %d)" % price if price > 0 and CarModel.value(tune, option[0]) != CarModel.value(before, option[0]) else ""]
 	var total := cost()
 	var short := total > int(main.menu.data.money)
+	var fix := repair_price()
+	_repair.visible = fix > 0
+	_repair.disabled = fix > int(main.menu.data.money)
+	_repair.text = "%s (R$ %d)" % [Settings.t("CONSERTAR"), fix]
 	_pay.disabled = short
 	if short:
 		_pay.text = "%s (R$ %d)" % [Settings.t("SALDO INSUFICIENTE"), total]
@@ -140,6 +146,18 @@ func change(key: String) -> void:
 		if option[0] == key:
 			tune[key] = (CarModel.value(tune, key) + 1) % option[2].size()
 	CarModel.apply(main.drive.car.get_child(0), tune)
+	_refresh()
+
+
+func repair_price() -> int:
+	return ceili(float(main.drive.car.get_meta("damage", 0.0))) * 5
+
+
+## Paid on the spot, apart from the parts being tried.
+func repair() -> void:
+	if not Economy.spend(main.menu.data, repair_price()):
+		return
+	main.drive.hurt(main.drive.car, 0.0)
 	_refresh()
 
 

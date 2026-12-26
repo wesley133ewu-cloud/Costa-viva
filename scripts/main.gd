@@ -105,6 +105,7 @@ func _ready() -> void:
 	gangs.landed.connect(_train_fight)
 	gangs.turf_taken.connect(_take_turf)
 	player.punched.connect(func(origin: Vector3, _forward: Vector3): life.scare(origin))
+	life.honked.connect(func(): audio.horn())
 	player.stepped.connect(audio.footstep)
 	player.knocked_out.connect(func(): menu.die.call_deferred())
 	player.knocked_out.connect(_respawn)
@@ -306,6 +307,7 @@ func capture(data: Dictionary) -> void:
 	data.day_phase = _day_phase
 	data.map = MAP_VERSION
 	data.car = drive.snapshot()
+	data.heat = float(police.heat)
 
 
 func restore(data: Dictionary) -> void:
@@ -323,6 +325,9 @@ func restore(data: Dictionary) -> void:
 		player.position = City.SPAWN
 	player.velocity = Vector3.ZERO
 	player.health = 100.0
+	# Closing the game does not shake off the police.
+	police.heat = int(data.heat)
+	police.last_seen = player.position
 	gangs.taken = data.turf
 	gangs.reset()
 	_last_position = player.position

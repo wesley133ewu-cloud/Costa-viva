@@ -12,7 +12,7 @@ static func new_data() -> Dictionary:
 	return {"map": 3.0, "x": 8.5, "y": 0.2, "z": 160.0, "yaw": 0.0, "day_phase": 0.25,
 		"play_time": 0.0, "distance": 0.0, "jumps": 0.0, "saved_at": 0.0,
 		"money": 0.0, "done": [], "mission": "", "step": 0.0, "owned": [], "home": "", "jobs": {},
-		"stats": {}, "outfit": "", "outfits": [], "hair": "", "tint": "preto", "garage": [], "business": {}, "turf": []}
+		"stats": {}, "outfit": "", "outfits": [], "hair": "", "tint": "preto", "garage": [], "business": {}, "turf": [], "heat": 0.0}
 
 
 static func slot_path(slot: int) -> String:
@@ -45,6 +45,8 @@ static func _clean(data: Dictionary) -> void:
 	for key in ["money", "step"]:
 		var value: Variant = data.get(key)
 		data[key] = clampf(floorf(value), 0.0, MAX_MONEY) if value is float and is_finite(value) else 0.0
+	var heat: Variant = data.get("heat")
+	data.heat = clampf(floorf(heat), 0.0, 20.0) if heat is float and is_finite(heat) else 0.0
 	for key in ["done", "owned", "outfits", "turf"]:
 		var list: Variant = data.get(key)
 		data[key] = list.filter(func(v): return v is String) if list is Array else []

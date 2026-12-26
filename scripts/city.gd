@@ -1101,6 +1101,49 @@ func car_mesh(car: String) -> ArrayMesh:
 	return _shared[id].mesh
 
 
+## The same car split for close range: {body, axles: [{mesh, at}]}, so the wheels can turn.
+func car_split(car: String) -> Dictionary:
+	var file := _car_file(car)
+	var model := _load_model(file)
+	if model.has("split"):
+		return model.split
+	var groups: Array[Array] = [[], [], []] # Body, front wheels, rear wheels.
+	var middle: float = model.box.get_center().z
+	for part: Dictionary in model.parts:
+		var group := 0
+		if part.name == "Wheel":
+			var z := 0.0
+			for point: Vector3 in part.vertices:
+				z += point.z
+			group = 1 if z / part.vertices.size() > middle else 2
+		groups[group].append(part)
+	var split := {"body": null, "axles": []}
+	for group in 3:
+		var parts: Array = groups[group]
+		if parts.is_empty():
+			continue
+		var at := Vector3.ZERO
+		if group > 0:
+			# Both wheels of an axle turn around the same line, so one mesh serves the pair.
+			var box := AABB(parts[0].vertices[0], Vector3.ZERO)
+			for part: Dictionary in parts:
+				for point: Vector3 in part.vertices:
+					box = box.expand(point)
+			at = box.get_center()
+			parts = parts.map(func(p):
+				var moved: Dictionary = p.duplicate()
+				moved.vertices = Transform3D(Basis(), -at) * (p.vertices as PackedVector3Array)
+				return moved)
+		var id := "%ssplit%d" % [file, group]
+		_share(id, {"parts": parts, "box": model.box}, 1.0, "car")
+		if group == 0:
+			split.body = _shared[id].mesh
+		else:
+			split.axles.append({"mesh": _shared[id].mesh, "at": at})
+	model.split = split
+	return split
+
+
 # --- Ground, beach, hills ---------------------------------------------------
 
 func _build_ground() -> void:

@@ -74,9 +74,17 @@ levam soco; três socos derrubam um membro.
 - Para escapar, fique fora da vista deles até as estrelas sumirem (elas piscam durante a busca). Pintar o carro na oficina também limpa.
 - Preso: multa e volta na **Delegacia**. Sem vida: taxa e volta em casa ou no **Hospital**. A missão em andamento falha.
 - Dirigindo há o botão **BUZINA** (tecla H), que espanta pedestres.
+- O nível de procurado fica salvo: fechar o jogo não limpa as estrelas.
+
+## Trânsito, pedestres e dano
+- Os carros do trânsito giram as rodas quando estão perto e o motorista buzina se você ficar na frente.
+- Pedestres usam roupas e cabelos variados e às vezes param no caminho.
+- Batidas estragam o seu carro: ele perde força, fica marcado, solta fumaça abaixo de 50% e quase não anda com 0%.
+  Conserto na oficina (**CONSERTAR**), até R$ 500. O estado fica salvo, também na garagem.
 
 ## Campanha (`scripts/missions.gd`, `scripts/campaign/`)
-13 missões em 3 capítulos e epílogo, com final: o retorno de Rafa (1 a 5), a assinatura falsa (6 a 8) e o pregão (9 a 11).
+13 missões em 3 capítulos e epílogo, com final: o retorno de Rafa (1 a 5), a assinatura falsa (6 a 8), o pregão (9 a 11)
+e o epílogo (12 e 13). Há 8 trabalhos repetíveis (entrega, corrida, desafio, segurança, porto, aeroporto, farmácia e racha).
 Cada missão é um arquivo de dados: cenas, passos, recompensa, objetivo opcional e cena final.
 
 | Passo | O que acontece |
@@ -110,5 +118,5 @@ Toque em **ENTRAR** na porta (marcadores roxos no mapa) e use o botão no balcã
 - **Novo jogo** abre com a chegada no aeroporto (botão PULAR CENA, Esc ou Start pulam).
 
 ## Falta fazer
-Gangues tentando retomar território, inimigos com estilos diferentes, motos e caminhões, dano e combustível dos veículos, clima,
-mais atividades secundárias, sons dentro das lojas e otimização por setores. Nada foi validado em um celular de verdade.
+Gangues tentando retomar território, inimigos com estilos diferentes, motos e caminhões, lataria amassada e combustível,
+pedestres entrando em prédios, interiores das casas, clima, sons dentro das lojas e otimização por setores. Nada foi validado em um celular de verdade.

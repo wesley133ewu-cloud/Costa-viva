@@ -143,7 +143,12 @@ func _draw() -> void:
 		for i in 5:
 			_star(Vector2(right - 176 + i * 40, 232), 17.0, Color("f4c430") if i < wanted else Color(0, 0, 0, 0.45))
 	if main.drive.car:
-		_text(Vector2(right, 294 if wanted > 0 else 246), "%d km/h" % int(absf(main.drive.speed) * 3.6), 40, Color("f4e7cd"), true)
+		# Left of the weapon box: further down is where the SAIR button sits.
+		_text(Vector2(right - 310, 128), "%d km/h" % int(absf(main.drive.speed) * 3.6), 40, Color("f4e7cd"), true)
+		var damage: float = main.drive.car.get_meta("damage", 0.0)
+		if damage >= 1.0:
+			_text(Vector2(right - 310, 164), "%s %d%%" % [Settings.t("CARRO"), int(100.0 - damage)], 26,
+				Color("e0563c") if damage >= 50.0 else Color("f4e7cd"), true)
 	_text(Vector2(26, RADIUS * 2 + 62), "%d FPS" % Engine.get_frames_per_second(), 16, Color("f1eee2"))
 
 

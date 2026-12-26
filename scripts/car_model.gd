@@ -29,6 +29,38 @@ void fragment() {
 }"
 
 
+static var _marks: Texture2D
+
+
+## Soot and scraped patches that grow with damage 0..100.
+static func scratch(root: Node3D, damage: float) -> void:
+	var overlay: StandardMaterial3D = null
+	if damage > 0.0:
+		if _marks == null:
+			var noise := FastNoiseLite.new()
+			noise.frequency = 0.05
+			var ramp := Gradient.new()
+			ramp.offsets = [0.58, 0.74]
+			ramp.colors = [Color(0, 0, 0, 0), Color(0.1, 0.08, 0.06, 0.85)]
+			var texture := NoiseTexture2D.new()
+			texture.width = 128
+			texture.height = 128
+			texture.seamless = true
+			texture.noise = noise
+			texture.color_ramp = ramp
+			_marks = texture
+		overlay = StandardMaterial3D.new()
+		overlay.albedo_texture = _marks
+		overlay.albedo_color = Color(1, 1, 1, clampf(damage / 70.0, 0.15, 1.0))
+		overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		overlay.uv1_triplanar = true
+		overlay.uv1_scale = Vector3.ONE * 0.7
+		overlay.roughness = 1.0
+	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if not mesh.has_meta("extra"):
+			mesh.material_overlay = overlay
+
+
 static func value(tune: Dictionary, key: String) -> int:
 	for option in OPTIONS:
 		if option[0] == key:
