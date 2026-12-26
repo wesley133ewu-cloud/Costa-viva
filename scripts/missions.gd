@@ -12,7 +12,8 @@ const Hero := preload("res://scripts/hero_model.gd")
 const CAMPAIGN := [preload("res://scripts/campaign/m1.gd"), preload("res://scripts/campaign/m2.gd"),
 	preload("res://scripts/campaign/m3.gd"), preload("res://scripts/campaign/m4.gd"), preload("res://scripts/campaign/m5.gd"),
 	preload("res://scripts/campaign/m6.gd"), preload("res://scripts/campaign/m7.gd"), preload("res://scripts/campaign/m8.gd"),
-	preload("res://scripts/campaign/m9.gd"), preload("res://scripts/campaign/m10.gd"), preload("res://scripts/campaign/m11.gd")]
+	preload("res://scripts/campaign/m9.gd"), preload("res://scripts/campaign/m10.gd"), preload("res://scripts/campaign/m11.gd"),
+	preload("res://scripts/campaign/m12.gd"), preload("res://scripts/campaign/m13.gd")]
 const JOBS := preload("res://scripts/campaign/jobs.gd").JOBS
 ## Name, spot, clothes and build. They share the protagonist's body until there are other models.
 const PEOPLE := {

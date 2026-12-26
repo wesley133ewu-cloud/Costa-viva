@@ -31,6 +31,6 @@ const MISSION := {
 		{"who": "Beto", "line": "Seu pai ia fingir que não chorou."},
 		{"who": "Rafa", "line": "A Maré, a Ladeira, o Seu Zé, o Capitão... ninguém vendeu."},
 		{"who": "Beto", "line": "E o Nando passa aqui toda manhã pra pagar o que deve. De vassoura na mão.", "close": true},
-		{"title": "FIM", "line": "Obrigado por jogar Coastline. Os trabalhos extras continuam pela cidade."},
+		{"title": "FIM DO CAPÍTULO 3", "line": "Falta varrer as sobras. O Capitão Duarte quer falar com você."},
 	],
 }

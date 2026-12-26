@@ -23,4 +23,26 @@ const JOBS := [
 	{"id": "seguranca", "name": "Vigia da Vila", "job": true, "reward": 250, "start": "osvaldo", "steps": [
 		{"do": "fight", "at": Vector2(-64, -192), "count": 3, "text": "Expulse os arruaceiros da Vila da Ladeira."},
 	]},
+	{"id": "porto", "name": "Carga no Cais", "job": true, "reward": 280, "start": Vector2(400, 96), "steps": [
+		{"do": "car", "text": "Entre em um veículo."},
+		{"do": "use", "at": Vector2(463, 109), "label": "CARREGAR", "text": "Desça e carregue a encomenda no cais."},
+		{"do": "car", "text": "Volte para o carro."},
+		{"do": "go", "at": Vector2(92, 160), "car": true, "limit": 120.0, "text": "Entregue na oficina antes do prazo."},
+	]},
+	{"id": "aeroporto", "name": "Passageiro do Aeroporto", "job": true, "reward": 320, "start": Vector2(375, 9), "steps": [
+		{"do": "car", "text": "Entre em um veículo."},
+		{"do": "go", "at": Vector2(384, 0), "car": true, "text": "Pare na esquina para o passageiro subir."},
+		{"do": "go", "at": Vector2(-64, -192), "car": true, "limit": 110.0, "text": "Leve o passageiro até a Vila a tempo."},
+	]},
+	{"id": "remedios", "name": "Remédios da Vila", "job": true, "reward": 260, "start": Vector2(-9, 201), "steps": [
+		{"do": "car", "text": "Entre em um veículo."},
+		{"do": "go", "at": Vector2(-137, 32), "car": true, "text": "Busque a encomenda da farmácia."},
+		{"do": "go", "at": Vector2(-64, -192), "car": true, "limit": 90.0, "text": "Entregue na Vila antes que seja tarde."},
+	]},
+	{"id": "racha", "name": "Racha do Litoral", "job": true, "reward": 500, "start": Vector2(9, 329), "steps": [
+		{"do": "car", "text": "Entre em um carro rápido."},
+		{"do": "go", "at": Vector2(0, 327), "car": true, "text": "Alinhe na largada."},
+		{"do": "race", "from": Vector2(0, 320), "route": [Vector2(-192, 320), Vector2(-192, 192), Vector2(0, 192), Vector2(0, 320)],
+			"speed": 12.5, "text": "Passe pelos pontos antes do rival."},
+	]},
 ]

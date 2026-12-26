@@ -652,8 +652,8 @@ func _test_campaign(main: Node) -> void:
 		var free: bool = player.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 		_check(free and absf(missions.npcs[id].position.y) < 6.0, "%s stands in the open at %s" % [id, missions.npcs[id].position])
 	var total := 0
-	for script in missions.CAMPAIGN:
-		var mission: Dictionary = script.MISSION
+	# The whole story, then every side job.
+	for mission: Dictionary in missions.CAMPAIGN.map(func(s): return s.MISSION) + missions.JOBS:
 		var start: Vector2 = missions.spot(mission.start)
 		var extra: int = mission.get("bonus", {}).get("reward", 0)
 		main.drive.reset()
@@ -662,7 +662,7 @@ func _test_campaign(main: Node) -> void:
 		_check(missions.current == mission, "%s starts at its marker" % mission.id)
 		player.health = 100.0
 		var guard := 0
-		while missions.current == mission and guard < 20:
+		while missions.current == mission and guard < 30:
 			guard += 1
 			var now: Dictionary = missions.task()
 			match now.do:
@@ -710,7 +710,7 @@ func _test_campaign(main: Node) -> void:
 					total -= 60
 			await _frames(5)
 		var paid := int(main.menu.data.money) - total
-		_check(mission.id in main.menu.data.done and (paid == mission.reward or paid == mission.reward + extra),
+		_check((mission.get("job", false) or mission.id in main.menu.data.done) and missions.current != mission and (paid == mission.reward or paid == mission.reward + extra),
 			"%s pays once (R$ %d)" % [mission.id, int(main.menu.data.money)])
 		total = int(main.menu.data.money)
 		if mission.id == "m7":

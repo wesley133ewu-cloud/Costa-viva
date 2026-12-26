@@ -76,7 +76,7 @@ levam soco; três socos derrubam um membro.
 - Dirigindo há o botão **BUZINA** (tecla H), que espanta pedestres.
 
 ## Campanha (`scripts/missions.gd`, `scripts/campaign/`)
-11 missões em 3 capítulos, com final: o retorno de Rafa (1 a 5), a assinatura falsa (6 a 8) e o pregão (9 a 11).
+13 missões em 3 capítulos e epílogo, com final: o retorno de Rafa (1 a 5), a assinatura falsa (6 a 8) e o pregão (9 a 11).
 Cada missão é um arquivo de dados: cenas, passos, recompensa, objetivo opcional e cena final.
 
 | Passo | O que acontece |
