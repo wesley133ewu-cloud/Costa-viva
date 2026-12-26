@@ -33,6 +33,26 @@ static func clock(day_phase: float) -> String:
 	return "%02d:%02d" % [minutes / 60, minutes % 60]
 
 
+## The radar itself is the map shortcut; no separate MAPA button is needed.
+func _input(event: InputEvent) -> void:
+	if not visible or main == null or main.menu == null or not main.menu.is_playing:
+		return
+	var pressed := false
+	var at := Vector2.ZERO
+	if event is InputEventScreenTouch and event.pressed:
+		pressed = true
+		at = event.position
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		pressed = true
+		at = event.position
+	if not pressed:
+		return
+	var local_at := get_global_transform_with_canvas().affine_inverse() * at
+	if local_at.distance_to(Vector2(RADIUS + 26, RADIUS + 26)) <= RADIUS + 10.0:
+		get_viewport().set_input_as_handled()
+		main.menu.open_map()
+
+
 func _process(delta: float) -> void:
 	var district := City.district_name(player.position.z)
 	var turf: String = gangs.turf_at(player.position)
